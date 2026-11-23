@@ -190,6 +190,9 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     ap.add_argument("--no_save", action="store_true", help="checkpoint kaydetme (hız ölçümü)")
+    ap.add_argument("--patience", type=int, default=0,
+                    help="early stopping: art arda bu kadar eval'de en iyi (val_em, val_loss) "
+                         "iyileşmezse dur; 0 = kapalı")
     args = ap.parse_args()
 
     log = Logger(args.log)
@@ -240,8 +243,10 @@ def main():
     tok_seen = 0
     epoch = 0
     done = False
+    bad_evals = 0  # early stopping: en iyi sonucun üstüne çıkılamayan ardışık eval sayısı
 
     def do_eval():
+        """Eval yapar; en iyi sonuç iyileştiyse True döner."""
         nonlocal best
         te = time.time()
         vl = val_loss(model, val, args.batch_size, pad_id, device, use_bf16)
@@ -250,7 +255,8 @@ def main():
                f"json_valid {s['json_valid']:.3f} intent_acc {s['intent_acc']:.3f} "
                f"slot_f1 {fmt(s['slot_f1'])} (n={s['n']}, {time.time() - te:.1f}s)")
         key = (s["exact_match"], vl)
-        if key[0] > best[0] or (key[0] == best[0] and key[1] < best[1]):
+        improved = key[0] > best[0] or (key[0] == best[0] and key[1] < best[1])
+        if improved:
             best = key
             if not args.no_save:
                 os.makedirs(args.out, exist_ok=True)
@@ -261,6 +267,7 @@ def main():
                                "args": vars(args)}, f, indent=1, ensure_ascii=False)
             msg += "  * en iyi, kaydedildi" if not args.no_save else "  * en iyi"
         log(msg)
+        return improved
 
     while not done:
         epoch += 1
@@ -293,7 +300,11 @@ def main():
                     + " ram {:.2f}GB ram_peak {:.2f}GB".format(*ram_gb()))
                 run_loss, run_n, run_tok = 0.0, 0, 0
             if step % args.eval_every == 0 or step == total:
-                do_eval()
+                bad_evals = 0 if do_eval() else bad_evals + 1
+                if args.patience > 0 and bad_evals >= args.patience:
+                    log(f"early stopping: {bad_evals} eval boyunca iyileşme yok (step {step})")
+                    done = True
+                    break
             if step >= total:
                 done = True
                 break
