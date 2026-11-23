@@ -6,11 +6,11 @@ EXE := $(if $(filter Windows_NT,$(OS)),.exe,)
 
 all: run$(EXE) runq$(EXE)
 
-run$(EXE): run.c common.h
-	$(CC) $(CFLAGS) -o $@ run.c -lm
+run$(EXE): run.c common.h constrained.c constrained.h
+	$(CC) $(CFLAGS) -o $@ run.c constrained.c -lm
 
-runq$(EXE): runq.c common.h
-	$(CC) $(CFLAGS) -o $@ runq.c -lm
+runq$(EXE): runq.c common.h constrained.c constrained.h
+	$(CC) $(CFLAGS) -o $@ runq.c constrained.c -lm
 
 clean:
 	rm -f run$(EXE) runq$(EXE)

@@ -16,6 +16,8 @@
  *    (torch.argmax ile ayni).
  *  - Istenirse her adimin logit'leri ikili dosyaya yazilir (-l), PC
  *    karsilastirmasi icin.
+ *  - -g grammar.bin: JSON grameriyle kisitli cozumleme (constrained.c).
+ *    Her adimda izinsiz token'larin logit'i -inf yapilir, sonra argmax.
  */
 #ifndef C_REF_COMMON_H
 #define C_REF_COMMON_H
@@ -24,6 +26,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include "constrained.h"
 #if defined _WIN32
 #include <fcntl.h>
 #include <io.h>
@@ -130,7 +133,7 @@ static double time_s(void) { return (double)clock() / CLOCKS_PER_SEC; }
 /* CLI ve uretim dongusu. build_transformer/forward her .c dosyasinda.       */
 
 typedef struct {
-    const char *model_path, *tok_path, *ids_str, *ids_file, *logits_path;
+    const char *model_path, *tok_path, *ids_str, *ids_file, *logits_path, *grammar_path;
     int steps, stop_eos, eos_id;
 } Args;
 
@@ -140,7 +143,8 @@ static void usage(const char *prog) {
         "  -n <int>   uretilecek token sayisi (varsayilan 64)\n"
         "  -l <path>  her uretim adiminin logit'lerini float32 olarak yaz (n x vocab)\n"
         "  -s         eos token'inda dur (varsayilan: durma, tam n token uret)\n"
-        "  -e <int>   eos token id (varsayilan 2 = <|im_end|>)\n", prog);
+        "  -e <int>   eos token id (varsayilan 2 = <|im_end|>)\n"
+        "  -g <path>  grammar.bin ile kisitli cozumleme (eval/constrained.py uretir)\n", prog);
     exit(EXIT_FAILURE);
 }
 
@@ -159,6 +163,7 @@ static Args parse_args(int argc, char **argv) {
         else if (c == 'l') a.logits_path = v;
         else if (c == 'n') a.steps = atoi(v);
         else if (c == 'e') a.eos_id = atoi(v);
+        else if (c == 'g') a.grammar_path = v;
         else usage(argv[0]);
     }
     if (!a.tok_path || (!a.ids_str && !a.ids_file)) usage(argv[0]);
@@ -195,14 +200,34 @@ static void generate(void *model, forward_fn fwd, int vocab_size, int seq_len,
 
     int *gen = malloc(steps * sizeof(int));
     int n_gen = 0, token = prompt[0];
+    /* kisitli cozumleme durumu */
+    CGrammar gr; int gstate = 0; double mask_us = 0.0; int n_masked = 0;
+    int *g_allowed = NULL; uint32_t *g_hash = NULL;
+    if (a->grammar_path) {
+        if (cg_load(&gr, a->grammar_path)) exit(EXIT_FAILURE);
+        gstate = gr.start;
+        g_allowed = malloc(steps * sizeof(int)); g_hash = malloc(steps * sizeof(uint32_t));
+        fprintf(stderr, "gramer: %d durum, %d bayt sinifi, tablo %.1f KiB\n", gr.n_states, gr.n_classes,
+                ((double)(gr.n_states + 1) * gr.n_classes * gr.elem_size + gr.n_states + 1 + 256) / 1024.0);
+    }
     double t0 = time_s(), t_first = t0;
     for (int pos = 0; ; pos++) {
         float *logits = fwd(model, token, pos);
         if (pos < n_prompt - 1) { token = prompt[pos + 1]; continue; } /* prefill */
         if (n_gen == 0) t_first = time_s();
         if (lf) fwrite(logits, sizeof(float), vocab_size, lf);
+        if (a->grammar_path && gstate != CG_DONE) {
+            double tm = cg_now_us();
+            int n_ok = cg_mask_logits(&gr, gstate, tok->piece, tok->len, vocab_size, a->eos_id,
+                                      logits, &g_hash[n_masked]);
+            mask_us += cg_now_us() - tm;
+            g_allowed[n_masked++] = n_ok;
+            if (n_ok == 0) { fprintf(stderr, "gramer: izinli token yok (durum %d)\n", gstate); break; }
+        }
         token = argmax(logits, vocab_size);
         gen[n_gen++] = token;
+        if (a->grammar_path && gstate != CG_DONE)
+            gstate = cg_advance(&gr, gstate, token, tok->piece, tok->len, a->eos_id);
         if (n_gen >= steps) break;
         if (a->stop_eos && token == a->eos_id) break;
     }
@@ -213,12 +238,23 @@ static void generate(void *model, forward_fn fwd, int vocab_size, int seq_len,
     for (int i = 0; i < n_prompt; i++) printf(" %d", prompt[i]);
     printf("\nGEN_IDS:");
     for (int i = 0; i < n_gen; i++) printf(" %d", gen[i]);
+    if (a->grammar_path) {
+        printf("\nGRAMMAR_ALLOWED:");
+        for (int i = 0; i < n_masked; i++) printf(" %d", g_allowed[i]);
+        printf("\nGRAMMAR_HASH:");
+        for (int i = 0; i < n_masked; i++) printf(" %u", (unsigned)g_hash[i]);
+    }
     printf("\nTEXT_BEGIN\n");
     for (int i = 0; i < n_gen; i++) write_token(tok, gen[i], stdout);
     printf("\nTEXT_END\n");
     fflush(stdout);
     fprintf(stderr, "prompt %d token (prefill %.2f s), uretim %d token, %.2f tok/s\n",
             n_prompt, t_first - t0, n_gen, n_gen > 1 && t1 > t_first ? (n_gen - 1) / (t1 - t_first) : 0.0);
+    if (a->grammar_path) {
+        fprintf(stderr, "gramer: maske %d adim, %.2f us/token (toplam %.3f ms)\n", n_masked,
+                n_masked ? mask_us / n_masked : 0.0, mask_us / 1000.0);
+        free(g_allowed); free(g_hash); cg_free(&gr);
+    }
     free(gen); free(prompt);
     if (!a->ids_str) free(src);
 }

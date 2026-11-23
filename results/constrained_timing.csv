@@ -1,0 +1,5 @@
+timestamp,tag,model,schema,schema_sha,constrained,test,n,device,dtype,batch_size,grammar_states,grammar_table_kib,gen_seconds,mask_seconds,mask_steps,mask_ms_per_step,mask_ms_per_row_step,masks_computed,json_valid,schema_valid,exact_match
+2026-11-24T02:48:38,sft_cpu_normal_s1.1,checkpoints/sft/smol135,git:3ade1cc (v1.1),bdbec827eaad,False,checkpoints/constrained/test_draft_v1.1_snapshot.jsonl,206,cpu,fp32,16,1855,172.4,30.51,0.000,0,,,,1.0000,0.9612,0.7379
+2026-11-24T02:49:15,sft_cpu_constrained_s1.1,checkpoints/sft/smol135,git:3ade1cc (v1.1),bdbec827eaad,True,checkpoints/constrained/test_draft_v1.1_snapshot.jsonl,206,cpu,fp32,16,1855,172.4,30.42,0.669,364,1.838,0.1161,305,1.0000,1.0000,0.7476
+2026-11-24T02:51:27,sft_cpu_normal_s1.1,checkpoints/sft/smol360,git:3ade1cc (v1.1),bdbec827eaad,False,checkpoints/constrained/test_draft_v1.1_snapshot.jsonl,206,cpu,fp32,16,1855,172.4,121.71,0.000,0,,,,1.0000,0.9369,0.7767
+2026-11-24T02:52:49,sft_cpu_constrained_s1.1,checkpoints/sft/smol360,git:3ade1cc (v1.1),bdbec827eaad,True,checkpoints/constrained/test_draft_v1.1_snapshot.jsonl,206,cpu,fp32,16,1855,172.4,72.33,0.729,362,2.013,0.1270,308,1.0000,1.0000,0.7864

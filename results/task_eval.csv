@@ -6,3 +6,13 @@ timestamp,tag,model,test,n,json_valid,schema_valid,exact_match,intent_acc,slot_f
 2026-11-23T21:26:10,sft,checkpoints/sft/smol360,data/commands/test_draft.jsonl,206,1.0000,0.9369,0.7767,0.9563,0.8498,0.8300,0.8706,0.7500,24,bf16,16,64,11.4
 2026-11-23T21:26:49,pre_sft,HuggingFaceTB/SmolLM2-135M-Instruct,data/commands/test_draft.jsonl,206,0.0049,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,24,bf16,16,64,24.0
 2026-11-23T21:27:21,pre_sft,HuggingFaceTB/SmolLM2-360M-Instruct,data/commands/test_draft.jsonl,206,0.6019,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,24,bf16,16,64,24.4
+2026-11-24T02:42:40,pruned_L30_bi,checkpoints/pruned/smol135_L30,data/commands/test_draft.jsonl,206,1.0000,0.9320,0.7427,0.9515,0.8284,0.8213,0.8357,0.7917,24,bf16,32,64,6.3
+2026-11-24T02:43:28,pruned_L24_bi,checkpoints/pruned/smol135_L24,data/commands/test_draft.jsonl,206,0.9660,0.8010,0.4709,0.8932,0.5730,0.6169,0.5350,0.6667,24,bf16,32,64,4.4
+2026-11-24T02:44:19,pruned_L20_bi,checkpoints/pruned/smol135_L20,data/commands/test_draft.jsonl,206,0.1311,0.0388,0.0146,0.1165,0.0324,0.2174,0.0175,0.2083,24,bf16,32,64,9.4
+2026-11-24T02:45:03,pruned_L15_bi,checkpoints/pruned/smol135_L15,data/commands/test_draft.jsonl,206,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,24,bf16,32,64,6.5
+2026-11-24T02:45:48,pruned_L24_last,checkpoints/pruned/smol135_L24_last,data/commands/test_draft.jsonl,206,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,24,bf16,32,64,10.3
+2026-11-24T02:47:58,pruned_L20_last,checkpoints/pruned/smol135_L20_last,data/commands/test_draft.jsonl,206,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,24,bf16,32,64,8.5
+2026-11-24T02:48:38,sft_cpu_normal_s1.1,checkpoints/sft/smol135,checkpoints/constrained/test_draft_v1.1_snapshot.jsonl,206,1.0000,0.9612,0.7379,0.9515,0.8256,0.8157,0.8357,0.7917,24,fp32,16,64,30.5
+2026-11-24T02:49:15,sft_cpu_constrained_s1.1,checkpoints/sft/smol135,checkpoints/constrained/test_draft_v1.1_snapshot.jsonl,206,1.0000,1.0000,0.7476,0.9515,0.8207,0.8095,0.8322,0.7917,24,fp32,16,64,30.4
+2026-11-24T02:51:27,sft_cpu_normal_s1.1,checkpoints/sft/smol360,checkpoints/constrained/test_draft_v1.1_snapshot.jsonl,206,1.0000,0.9369,0.7767,0.9563,0.8498,0.8300,0.8706,0.7500,24,fp32,16,64,121.7
+2026-11-24T02:52:49,sft_cpu_constrained_s1.1,checkpoints/sft/smol360,checkpoints/constrained/test_draft_v1.1_snapshot.jsonl,206,1.0000,1.0000,0.7864,0.9563,0.8562,0.8389,0.8741,0.7500,24,fp32,16,64,72.3
