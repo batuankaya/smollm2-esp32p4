@@ -1,0 +1,4 @@
+timestamp,tag,model,dtype,ctx,stride,n_tokens,n_bytes,nll_nats_total,bpb,token_ppl,vocab_size,n_params,seconds
+2026-11-23T17:34:13,baseline,HuggingFaceTB/SmolLM2-135M-Instruct,fp32,2048,1024,303268,1292013,831946.0475,0.928972,15.5377,49152,134515008,29.0
+2026-11-23T17:35:12,baseline,HuggingFaceTB/SmolLM2-360M-Instruct,fp32,2048,1024,303268,1292013,739854.8217,0.826141,11.4685,49152,361821120,54.7
+2026-11-23T17:35:33,baseline,HuggingFaceTB/SmolLM2-135M-Instruct,bf16,2048,1024,303268,1292013,832164.0067,0.929216,15.5489,49152,134515008,16.0
