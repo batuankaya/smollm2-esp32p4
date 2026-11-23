@@ -1,0 +1,4 @@
+timestamp,tag,model,test,n,json_valid,schema_valid,exact_match,intent_acc,slot_f1,slot_p,slot_r,unknown_acc,n_unknown,dtype,batch_size,max_new_tokens,seconds
+2026-11-23T18:04:20,pre_sft,HuggingFaceTB/SmolLM2-135M-Instruct,data/commands/test_draft.jsonl,200,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,24,bf16,16,64,48.1
+2026-11-23T18:05:24,pre_sft,HuggingFaceTB/SmolLM2-360M-Instruct,data/commands/test_draft.jsonl,200,0.6000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,24,bf16,16,64,55.3
+2026-11-23T18:12:03,pre_sft,HuggingFaceTB/SmolLM2-135M,data/commands/test_draft.jsonl,206,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,24,bf16,16,64,105.2
