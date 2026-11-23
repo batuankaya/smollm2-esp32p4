@@ -8,7 +8,7 @@ katman sayısı L' = L - silinen olur. Vocab küçültme yalnızca embedding sat
 değiştirir (V -> V').
 
 Tanımlar (MiB = 2^20 bayt; total_MB MiB cinsindendir):
-  V  : vocab boyutu (49152 veya 16384)
+  V  : vocab boyutu (49152, 32768, 16384, 8192)
   d  : hidden_size,  L' : kalan katman sayısı
   Gövde matrisleri (katman başına): q,k,v,o (attn) ve gate,up,down (mlp).
   Her matris W şekli [out, in], numel = out*in.
@@ -48,7 +48,7 @@ import torch
 from transformers import AutoConfig, AutoModelForCausalLM
 
 MODEL_ID = "HuggingFaceTB/SmolLM2-135M-Instruct"
-VOCABS = [49152, 16384]
+VOCABS = [49152, 32768, 16384, 8192]
 DROPPED = [0, 6, 10, 15]
 FORMATS = ["fp16", "int8", "int4", "ternary"]
 CTX = 2048
