@@ -1,0 +1,13 @@
+timestamp,prompt,format,reference,model_bin,n_prompt_tokens,n_tokens,n_match,first_mismatch,max_abs_logit_diff_first_step,max_abs_logit_diff_matched,hf_top2_margin_at_mismatch,ref_fp32_vs_fp64_first_step,c_text_ok
+2026-11-23T17:49:33,Set an alarm for 7 am,v0_fp32,hf_fp32,smollm2_135m_v0.bin,37,64,64,-1,6.29425e-05,0.000108719,,3.92704e-05,True
+2026-11-23T17:49:33,Set an alarm for 7 am,v2_q80,hf_fp32,smollm2_135m_q80.bin,37,64,0,0,1.04994,1.04994,0.168222,3.92704e-05,True
+2026-11-23T17:49:33,Set an alarm for 7 am,v2_q80,hf_q80sim,smollm2_135m_q80.bin,37,64,64,-1,0.955087,1.94244,,0.887839,True
+2026-11-23T17:49:33,Turn off the living room lights,v0_fp32,hf_fp32,smollm2_135m_v0.bin,36,64,64,-1,8.39233e-05,0.000115395,,4.00407e-05,True
+2026-11-23T17:49:33,Turn off the living room lights,v2_q80,hf_fp32,smollm2_135m_q80.bin,36,64,10,10,1.60852,1.69171,0.222595,4.00407e-05,True
+2026-11-23T17:49:33,Turn off the living room lights,v2_q80,hf_q80sim,smollm2_135m_q80.bin,36,64,10,10,1.24537,1.6571,0.146027,0.879483,True
+2026-11-23T17:49:33,Start a 10 minute timer for the pasta,v0_fp32,hf_fp32,smollm2_135m_v0.bin,40,64,64,-1,6.1512e-05,9.44138e-05,,3.52137e-05,True
+2026-11-23T17:49:33,Start a 10 minute timer for the pasta,v2_q80,hf_fp32,smollm2_135m_q80.bin,40,64,28,28,1.50776,1.51836,0.0519276,3.52137e-05,True
+2026-11-23T17:49:33,Start a 10 minute timer for the pasta,v2_q80,hf_q80sim,smollm2_135m_q80.bin,40,64,47,47,1.44927,1.53821,0.0809784,0.858369,True
+2026-11-23T17:49:33,What is the capital of France?,v0_fp32,hf_fp32,smollm2_135m_v0.bin,37,64,64,-1,9.63211e-05,0.000112534,,5.86921e-05,True
+2026-11-23T17:49:33,What is the capital of France?,v2_q80,hf_fp32,smollm2_135m_q80.bin,37,64,7,7,1.18009,1.76442,0.256706,5.86921e-05,True
+2026-11-23T17:49:33,What is the capital of France?,v2_q80,hf_q80sim,smollm2_135m_q80.bin,37,64,28,28,1.38255,1.42804,0.00119019,1.13217,True

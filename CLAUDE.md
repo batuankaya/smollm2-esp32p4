@@ -23,7 +23,14 @@ Derin öğrenme dersi projesi. Hazır bir dil modelini (SmolLM2-135M-Instruct) v
 - Python ortamı (OneDrive senkronu yüzünden proje dışında): `C:/Users/user/venvs/smollm-esp` (Python 3.11, torch cu126). Etkinleştirme: `C:\Users\user\venvs\smollm-esp\Scripts\activate`
   - Yeniden kurulum: `uv venv ~/venvs/smollm-esp --python 3.11` → `uv pip install --python ~/venvs/smollm-esp/Scripts/python.exe torch --index-url https://download.pytorch.org/whl/cu126` → `uv pip install --python ... transformers datasets accelerate safetensors pandas`
 - Modeller ve WikiText HF önbelleğinde (`~/.cache/huggingface/hub`).
-- (Eval ve ESP-IDF build/flash komutları eklenecek.)
+- bpb ölçümü: `python eval/bpb.py --model <hf id|yol> --dtype fp32 --tag <adım>` → `results/baseline.csv`'ye satır ekler
+- Test seti: `data/commands/test_draft_src.txt` düzenle → `python eval/build_testset.py` → `python eval/check_testset.py data/commands/test_draft.jsonl`
+- PC C derleyicisi: w64devkit, `C:/Users/user/tools/w64devkit/bin` (PATH'te değil; `export PATH=/c/Users/user/tools/w64devkit/bin:$PATH` sonra `make -C export/c_ref`)
+- Dışa aktarma (llama2.c formatı, çıktılar `checkpoints/export/`):
+  - `python export/export_tokenizer.py --out checkpoints/export/tokenizer.bin`
+  - `python export/export_llama2c.py --version 0 --out checkpoints/export/<ad>_v0.bin` (fp32) / `--version 2 --out ..._q80.bin` (Q8_0)
+  - HF ↔ C karşılaştırma: `python eval/compare_hf_c.py` → `results/export_check.csv`. fp32'de token'lar birebir aynı olmalı; int8'de birebir eşleşme beklenmez (quantization), ilk farklılaşma ve logit farkına bakılır.
+- (ESP-IDF build/flash komutları eklenecek.)
 
 ## Kurallar
 - Her ölçümü bir script `results/` altındaki bir CSV'ye yazar. Sonuç rakamlarını asla elle yazma ya da tahmin etme; her sonucu çalıştırdığın komut ve çıktısıyla göster.

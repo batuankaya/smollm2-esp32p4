@@ -24,3 +24,8 @@ logs/
 .ipynb_checkpoints/
 .vscode/
 .claude/
+
+# C referans derleme ciktilari
+export/c_ref/*.exe
+export/c_ref/run
+export/c_ref/runq
