@@ -1,0 +1,6 @@
+# Modeli microSD karttan okuma modu (hafta 4). Kullanim:
+#   SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.sdcard" ile temiz derleme.
+# Karta FAT32 ile model.bin ve tok.bin kopyalayin.
+CONFIG_LLM_MODEL_SOURCE_SDCARD=y
+CONFIG_LLM_SD_MODEL_PATH="/sdcard/model.bin"
+CONFIG_LLM_SD_TOKENIZER_PATH="/sdcard/tok.bin"

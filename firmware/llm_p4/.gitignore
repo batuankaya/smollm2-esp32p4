@@ -1,0 +1,10 @@
+# ESP-IDF derleme ciktilari ve yerel konfigurasyon
+build/
+sdkconfig
+sdkconfig.old
+managed_components/
+dependencies.lock
+# Model dosyalari (git'e girmez)
+models/*
+# PC test derleme ciktilari / loglar
+test/out/

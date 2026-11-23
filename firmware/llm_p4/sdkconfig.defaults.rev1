@@ -1,0 +1,7 @@
+# ESP32-P4 v0.x / v1.x (eski) cipler icin EK ayarlar.
+# Kullanim (temiz derleme sart, sdkconfig silinmeli):
+#   idf.py -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.rev1" fullclean build
+# DIKKAT: Bu ayarla derlenen binary v3.x cipte CALISMAZ (ve tersi).
+CONFIG_ESP32P4_SELECTS_REV_LESS_V3=y
+CONFIG_ESP32P4_REV_MIN_100=y
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_360=y

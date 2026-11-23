@@ -1,0 +1,15 @@
+Bu klasordeki run.c, win.c, win.h ve LICENSE dosyalari DEGISTIRILMEDEN kopyalanmistir.
+
+Kaynak : https://github.com/karpathy/llama2.c
+Commit : 350e04fe35433e6d2941dce5a1f53308f87058eb (2024-05-29)
+Lisans : MIT, Copyright (c) 2023 Andrej Karpathy (bkz. LICENSE)
+
+Kullanim:
+  - run.c: PC'deki referans ciktiyi (test/expected_260k.txt) uretmek icin
+    test/pc_ref.c tarafindan #include edilir (orijinal kod, degisiklik yok).
+  - ESP32-P4 portu: ../../main/llm.c (run.c'den turetilmis, ayni MIT lisansi).
+
+Model dosyalari (git'e eklenmez, CMake gerekirse indirir):
+  https://huggingface.co/karpathy/tinyllamas/tree/main/stories260K
+  stories260K.bin sha256 b0a507e7ad0f626624f17112325e66691f9076d622e1d3274d103d00299f2696
+  tok512.bin      sha256 037cb335abb25d1fa9e8ecae30ed2a3a8ace9302862ebcdc05d51a6bbb10c312

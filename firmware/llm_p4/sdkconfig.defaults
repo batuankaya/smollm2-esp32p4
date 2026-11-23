@@ -1,0 +1,73 @@
+# ---------------------------------------------------------------------------
+# ESP32-P4 LLM projesi - varsayilan konfigurasyon (ESP-IDF v5.5.x)
+# Kart: Waveshare ESP32-P4-WIFI6 (32 MB PSRAM paket ici, 32 MB flash, microSD)
+# ---------------------------------------------------------------------------
+CONFIG_IDF_TARGET="esp32p4"
+
+# --- Cip revizyonu ----------------------------------------------------------
+# ESP32-P4 v3.x ile v0.x/v1.x arasinda buyuk donanim farki var; AYNI binary ikisinde
+# birden CALISMAZ. IDF v5.5'te varsayilan: v3.x destegi (ESP32P4_SELECTS_REV_LESS_V3=n)
+# ve minimum revizyon v3.1. v3.0 ciplerin de acilabilmesi icin minimumu v3.0'a cekiyoruz
+# (v3.0 ve v3.1'i birlikte destekler; ust sinir v3.99).
+# Kartta v1.x cip cikarsa: sdkconfig.defaults.rev1 dosyasini ekleyip yeniden derleyin
+# (bkz. README / rapor). Bootloader acilista revizyonu kontrol eder, uyusmazsa acilmaz.
+CONFIG_ESP32P4_SELECTS_REV_LESS_V3=n
+CONFIG_ESP32P4_REV_MIN_300=y
+
+# --- CPU ---------------------------------------------------------------------
+# v3.x cipte IDF v5.5 yalnizca 400 MHz sunar (360 MHz secenegi sadece <v3 icin).
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_400=y
+
+# --- Flash: 32 MB ------------------------------------------------------------
+CONFIG_ESPTOOLPY_FLASHSIZE_32MB=y
+CONFIG_ESPTOOLPY_FLASHMODE_DIO=y
+CONFIG_ESPTOOLPY_FLASHFREQ_80M=y
+
+# --- Bolum tablosu -----------------------------------------------------------
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+CONFIG_PARTITION_TABLE_OFFSET=0x8000
+
+# --- PSRAM (paket ici, 16 hat / HEX mod, 200 MHz) ---------------------------
+# ESP32-P4'te PSRAM yalnizca HEX (16-line) modunu destekler. 200 MHz: hem v1 hem v3
+# ciplerin destekledigi en yuksek hiz (250 MHz yalnizca v3, deneysel kabul edelim).
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_HEX=y
+CONFIG_SPIRAM_SPEED_200M=y
+CONFIG_SPIRAM_BOOT_INIT=y
+CONFIG_SPIRAM_USE_MALLOC=y
+# 16 KB'tan kucuk malloc'lar dahili RAM'de kalsin; buyukler heap_caps ile acikca PSRAM'e.
+CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=16384
+CONFIG_SPIRAM_MALLOC_RESERVE_INTERNAL=32768
+
+# --- Onbellek: PSRAM'den agirlik akisi icin daha buyuk L2 cache --------------
+# (Hafta 10 hizlandirma calismasinda 128/256/512 KB tekrar olculecek.)
+CONFIG_CACHE_L2_CACHE_256KB=y
+CONFIG_CACHE_L2_CACHE_LINE_128B=y
+
+# --- Derleyici: performans (-O2) --------------------------------------------
+CONFIG_COMPILER_OPTIMIZATION_PERF=y
+CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_SILENT=y
+
+# --- Gorev / zamanlayici ----------------------------------------------------
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
+CONFIG_FREERTOS_HZ=1000
+# Uzun tek-cekirdek hesaplamada IDLE gorevi beslenmeyebilir: gorev WDT'si sadece uyarsin
+CONFIG_ESP_TASK_WDT_PANIC=n
+CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU0=n
+
+# --- Konsol: UART0 (karttaki USB-UART), 115200 baud ---------------------------
+CONFIG_ESP_CONSOLE_UART_DEFAULT=y
+CONFIG_ESP_CONSOLE_UART_BAUDRATE=115200
+
+# --- FATFS (microSD) ----------------------------------------------------------
+CONFIG_FATFS_LFN_HEAP=y
+CONFIG_FATFS_MAX_LFN=255
+CONFIG_FATFS_VFS_FSTAT_BLKSIZE=4096
+
+# --- LLM uygulama ayarlari (main/Kconfig.projbuild) ---------------------------
+CONFIG_LLM_MODEL_SOURCE_EMBEDDED=y
+CONFIG_LLM_PROMPT="Once upon a time"
+CONFIG_LLM_STEPS=256
+CONFIG_LLM_TEMPERATURE="0.0"
+CONFIG_LLM_STRICT_FP=y

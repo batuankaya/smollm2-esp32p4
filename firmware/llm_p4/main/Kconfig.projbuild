@@ -1,0 +1,137 @@
+menu "LLM (llama2.c) ayarlari"
+
+    choice LLM_MODEL_SOURCE
+        prompt "Model/tokenizer kaynagi"
+        default LLM_MODEL_SOURCE_EMBEDDED
+        help
+            EMBEDDED: models/stories260K.bin + models/tok512.bin uygulama imajina gomulur
+            (EMBED_FILES). Kart/SD olmadan ilk test icin.
+            SDCARD: dosyalar microSD karttan (FATFS + SDMMC) okunur. Buyuk modeller icin.
+
+        config LLM_MODEL_SOURCE_EMBEDDED
+            bool "Flash'a gomulu (stories260K)"
+        config LLM_MODEL_SOURCE_SDCARD
+            bool "microSD kart (FATFS)"
+    endchoice
+
+    config LLM_EMBED_COPY_TO_PSRAM
+        bool "Gomulu modeli PSRAM'e kopyala"
+        depends on LLM_MODEL_SOURCE_EMBEDDED
+        default y
+        help
+            y: agirliklar flash'tan PSRAM'e kopyalanir (proje karari: agirliklar PSRAM'de).
+            n: agirliklar dogrudan flash'tan (XIP/MMU eslemesi uzerinden) okunur.
+
+    config LLM_EMBED_MODEL_NAME
+        string "Gomulecek model dosyasi (models/ altinda)"
+        depends on LLM_MODEL_SOURCE_EMBEDDED
+        default "stories260K.bin"
+
+    config LLM_EMBED_TOKENIZER_NAME
+        string "Gomulecek tokenizer dosyasi (models/ altinda)"
+        depends on LLM_MODEL_SOURCE_EMBEDDED
+        default "tok512.bin"
+
+    menu "microSD ayarlari"
+        depends on LLM_MODEL_SOURCE_SDCARD
+
+        config LLM_SD_MOUNT_POINT
+            string "Baglama noktasi"
+            default "/sdcard"
+
+        config LLM_SD_MODEL_PATH
+            string "Model dosyasi yolu"
+            default "/sdcard/model.bin"
+            help
+                FATFS varsayilan olarak 8.3 dosya adlarini destekler (LFN kapali).
+                Uzun adlar icin menuconfig > FAT Filesystem > Long filename support acin.
+
+        config LLM_SD_TOKENIZER_PATH
+            string "Tokenizer dosyasi yolu"
+            default "/sdcard/tok.bin"
+
+        config LLM_SD_BUS_WIDTH_4
+            bool "4-bit SD veri yolu"
+            default y
+
+        config LLM_SD_FREQ_KHZ
+            int "SDMMC saat frekansi (kHz)"
+            default 40000
+            help
+                20000 = default speed, 40000 = high speed. Sorun olursa 20000 deneyin.
+
+        config LLM_SD_PIN_CLK
+            int "CLK GPIO"
+            default 43
+        config LLM_SD_PIN_CMD
+            int "CMD GPIO"
+            default 44
+        config LLM_SD_PIN_D0
+            int "D0 GPIO"
+            default 39
+        config LLM_SD_PIN_D1
+            int "D1 GPIO"
+            default 40
+        config LLM_SD_PIN_D2
+            int "D2 GPIO"
+            default 41
+        config LLM_SD_PIN_D3
+            int "D3 GPIO"
+            default 42
+
+        config LLM_SD_PWR_LDO
+            bool "SD kart gucunu dahili LDO ile ac"
+            default y
+            help
+                ESP32-P4 kartlarinda (Function-EV-Board, Waveshare P4 serisi) SD kart
+                IO gucu genelde cipin dahili LDO kanali 4'ten (VO4) gelir.
+                Kart semasindan dogrulayin.
+
+        config LLM_SD_PWR_LDO_CHAN
+            int "LDO kanali"
+            depends on LLM_SD_PWR_LDO
+            default 4
+    endmenu
+
+    config LLM_PROMPT
+        string "Prompt"
+        default "Once upon a time"
+
+    config LLM_STEPS
+        int "Adim sayisi (prompt dahil, 0 = seq_len)"
+        default 256
+
+    config LLM_TEMPERATURE
+        string "Sicaklik (0.0 = greedy, PC karsilastirmasi icin)"
+        default "0.0"
+
+    config LLM_TOPP
+        string "Top-p"
+        default "0.9"
+
+    config LLM_SEED
+        int "RNG tohumu (sadece sicaklik > 0 icin)"
+        default 42
+
+    config LLM_RUNS
+        int "Uretimi kac kez tekrarla (hiz olcumu icin)"
+        default 1
+        range 1 100
+
+    config LLM_STREAM_OUTPUT
+        bool "Token'lari uretilirken seri porta yaz"
+        default n
+        help
+            n: metin uretim bittikten sonra yazilir; boylece UART (115200 baud)
+            beklemesi tok/s olcumune karismaz.
+
+    config LLM_STRICT_FP
+        bool "Kati float (FMA birlestirme kapali, -ffp-contract=off)"
+        default y
+        help
+            PC referansi (x86, FMA yok) ile ayni float sonuclari almak icin
+            derleyicinin a*b+c'yi tek fmadd.s komutuna birlestirmesini kapatir.
+            Hizlandirma denemelerinde kapatilabilir; o zaman karsilastirma testi
+            tekrar calistirilmalidir.
+
+endmenu
