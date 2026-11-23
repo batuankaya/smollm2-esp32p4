@@ -2,3 +2,7 @@ timestamp,tag,model,test,n,json_valid,schema_valid,exact_match,intent_acc,slot_f
 2026-11-23T18:04:20,pre_sft,HuggingFaceTB/SmolLM2-135M-Instruct,data/commands/test_draft.jsonl,200,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,24,bf16,16,64,48.1
 2026-11-23T18:05:24,pre_sft,HuggingFaceTB/SmolLM2-360M-Instruct,data/commands/test_draft.jsonl,200,0.6000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,24,bf16,16,64,55.3
 2026-11-23T18:12:03,pre_sft,HuggingFaceTB/SmolLM2-135M,data/commands/test_draft.jsonl,206,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,24,bf16,16,64,105.2
+2026-11-23T21:21:31,sft,checkpoints/sft/smol135,data/commands/test_draft.jsonl,206,1.0000,0.9612,0.7427,0.9515,0.8284,0.8213,0.8357,0.7917,24,bf16,16,64,10.8
+2026-11-23T21:26:10,sft,checkpoints/sft/smol360,data/commands/test_draft.jsonl,206,1.0000,0.9369,0.7767,0.9563,0.8498,0.8300,0.8706,0.7500,24,bf16,16,64,11.4
+2026-11-23T21:26:49,pre_sft,HuggingFaceTB/SmolLM2-135M-Instruct,data/commands/test_draft.jsonl,206,0.0049,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,24,bf16,16,64,24.0
+2026-11-23T21:27:21,pre_sft,HuggingFaceTB/SmolLM2-360M-Instruct,data/commands/test_draft.jsonl,206,0.6019,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,24,bf16,16,64,24.4
