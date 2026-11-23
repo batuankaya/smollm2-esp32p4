@@ -64,6 +64,11 @@ Model tarafı (PC) ve ESP tarafı paralel ilerliyor. Ara hedef 9. hafta: sıkı�
 ## Hafta 13–14: Rapor ve sunum
 - Tablolar, grafikler, PFor ile karşılaştırma; sunum ve demo provası
 
+## Aday seçimi yöntemi (vocab × katman × format)
+- Eleme YOK: tüm adaylar early stopping (--patience) ile tam eğitilir; her aday kendi en iyi noktasına ulaşır, hız–kalite eğrisindeki her nokta tam eğitilmiş olur
+- Uzun eğitimler (distillation, QAT) geceleri çalışır: tüm adayları sırayla eğiten tek bir kuyruk komutu, kaldığı yerden devam (resume) destekli; sabah log/CSV'den sonuçlar okunur
+- Successive halving yalnızca toplam süre birkaç geceyi aşarsa yedek plan
+
 ## Ek hedef: base SmolLM2-135M'i ESP'de çalıştırma
 - Komut görevi YOK (SFT yapılmaz); genel İngilizce metin devam ettiren model olarak sıkıştırılıp ESP'de çalıştırılır
 - Hedef: hız + kalite birlikte → (vocab × katman sayısı × format) varyantları için bpb (WikiText-2) ve ESP token/s, hız–kalite eğrisi
