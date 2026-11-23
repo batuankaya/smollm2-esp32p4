@@ -20,7 +20,10 @@ Derin öğrenme dersi projesi. Hazır bir dil modelini (SmolLM2-135M-Instruct) v
 - `data/`, `checkpoints/`: büyük dosyalar (git'e girmez)
 
 ## Komutlar
-(Kurulum bitince Python ortamı, eval ve ESP-IDF build/flash komutlarını buraya ekle.)
+- Python ortamı (OneDrive senkronu yüzünden proje dışında): `C:/Users/user/venvs/smollm-esp` (Python 3.11, torch cu126). Etkinleştirme: `C:\Users\user\venvs\smollm-esp\Scripts\activate`
+  - Yeniden kurulum: `uv venv ~/venvs/smollm-esp --python 3.11` → `uv pip install --python ~/venvs/smollm-esp/Scripts/python.exe torch --index-url https://download.pytorch.org/whl/cu126` → `uv pip install --python ... transformers datasets accelerate safetensors pandas`
+- Modeller ve WikiText HF önbelleğinde (`~/.cache/huggingface/hub`).
+- (Eval ve ESP-IDF build/flash komutları eklenecek.)
 
 ## Kurallar
 - Her ölçümü bir script `results/` altındaki bir CSV'ye yazar. Sonuç rakamlarını asla elle yazma ya da tahmin etme; her sonucu çalıştırdığın komut ve çıktısıyla göster.
