@@ -64,6 +64,12 @@ Model tarafı (PC) ve ESP tarafı paralel ilerliyor. Ara hedef 9. hafta: sıkı�
 ## Hafta 13–14: Rapor ve sunum
 - Tablolar, grafikler, PFor ile karşılaştırma; sunum ve demo provası
 
+## Ek hedef: base SmolLM2-135M'i ESP'de çalıştırma
+- Komut görevi YOK (SFT yapılmaz); genel İngilizce metin devam ettiren model olarak sıkıştırılıp ESP'de çalıştırılır
+- Hedef: hız + kalite birlikte → (vocab × katman sayısı × format) varyantları için bpb (WikiText-2) ve ESP token/s, hız–kalite eğrisi
+- Vocab genel metin frekanslarıyla seçilir (görev verisi ağırlığı 0); öğretmen SmolLM2-360M (base), distillation verisi genel metin
+- Komut hattıyla aynı araçlar (vocab_reduce, budama, distillation, QAT, export) kullanılır
+
 ## Zaman kalırsa
 - 3.5 inç SPI ekran + USB klavye
 - Uyandırma kelimesi (ESP-SR WakeNet)
