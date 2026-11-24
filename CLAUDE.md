@@ -24,6 +24,11 @@ Derin öğrenme dersi projesi. Hazır bir dil modelini (SmolLM2-135M-Instruct) v
   - Yeniden kurulum: `uv venv ~/venvs/smollm-esp --python 3.11` → `uv pip install --python ~/venvs/smollm-esp/Scripts/python.exe torch --index-url https://download.pytorch.org/whl/cu126` → `uv pip install --python ... transformers datasets accelerate safetensors pandas`
 - Modeller ve WikiText HF önbelleğinde (`~/.cache/huggingface/hub`).
 - bpb ölçümü: `python eval/bpb.py --model <hf id|yol> --dtype fp32 --tag <adım>` → `results/baseline.csv`'ye satır ekler
+- SFT: `python train/sft.py --model <hf id> --train data/commands/v2/train.jsonl --val data/commands/v2/val.jsonl --out checkpoints/sft/<ad> --log logs/<ad>.log --epochs 3 --patience 4 ...` (135M ~2.5 dk, 360M ~5 dk)
+- Görev değerlendirmesi: `python eval/eval_commands.py --model <ckpt> --tag <tag>` → `results/task_eval.csv`
+- Vocab küçültme: `python train/vocab_reduce.py --src <ckpt> --vocab_size 16384 --task_data data/commands/v2/train.jsonl --out checkpoints/vocab16384/<ad>` (base için `--task_weight 0`)
+- Budama: `python train/prune.py --src <ckpt> --calib commands|wikitext --k 6 --strategy bi --name <ad>` → `checkpoints/pruned/<ad>_L<kalan>`
+- Distillation kuyruğu: `python train/run_queue.py train/queues/<kuyruk>.json` (kesintiden sonra aynı komut; `--status` durum). Tek koşu: `python train/distill.py --line A|B --student ... --teacher ... --out checkpoints/distill/<ad>`
 - Test seti: `data/commands/test_draft_src.txt` düzenle → `python eval/build_testset.py` → `python eval/check_testset.py data/commands/test_draft.jsonl`
 - PC C derleyicisi: w64devkit, `C:/Users/user/tools/w64devkit/bin` (PATH'te değil; `export PATH=/c/Users/user/tools/w64devkit/bin:$PATH` sonra `make -C export/c_ref`)
 - Dışa aktarma (llama2.c formatı, çıktılar `checkpoints/export/`):
