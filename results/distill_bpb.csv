@@ -1,0 +1,2 @@
+timestamp,tag,model,dtype,ctx,stride,n_tokens,n_bytes,nll_nats_total,bpb,token_ppl,vocab_size,n_params,seconds
+2026-11-24T15:12:58,distill_B_v16k_L30,C:\dl_proje\checkpoints/distill/B_v16k_L30\best,fp32,2048,1024,334717,1292013,883261.5526,0.986273,13.9968,16384,115640640,28.7
