@@ -168,8 +168,11 @@ class BPEInfo:
 # =====================================================================
 def chat_texts(tok):
     msgs = [{"role": "user", "content": "x"}]
-    return [prompt_text(""), f"{IM_END}\n{IM_START}assistant\n",
-            tok.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True)]
+    texts = [prompt_text(""), f"{IM_END}\n{IM_START}assistant\n"]
+    # Base modelin tokenizer'ında chat_template yok; o durumda yalnızca kendi şablon metnimiz korunur.
+    if tok.chat_template:
+        texts.append(tok.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True))
+    return texts
 
 
 def schema_jsons():
@@ -477,7 +480,8 @@ def validate(args, bpe, new_dir, new2old, old2new, mand_strings, src_task_jsons)
     assert len(new_tok) == N == raw.get_vocab_size(), (len(new_tok), N)
     for i, s in enumerate(CHAT_SPECIALS):
         assert new_tok.convert_tokens_to_ids(s) == i == old2new[bpe.vocab[s]], s
-    assert new_tok.eos_token == IM_END and new_tok.chat_template == bpe.tok.chat_template
+    # eos ve sohbet şablonu kaynakla aynı kalmalı (Instruct: <|im_end|>, base: <|endoftext|>, şablon yok)
+    assert new_tok.eos_token == bpe.tok.eos_token and new_tok.chat_template == bpe.tok.chat_template
 
     wiki = "\n".join(load_dataset("Salesforce/wikitext", "wikitext-2-raw-v1", split="test")["text"])
     wiki_valid = "\n".join(load_dataset("Salesforce/wikitext", "wikitext-2-raw-v1", split="validation")["text"])

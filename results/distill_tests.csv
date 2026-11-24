@@ -1,0 +1,58 @@
+timestamp,test,line,item,value,pass,detail
+2026-11-24T02:49:16,align,-,vocab8192_token_strings_equal,8192,1,student id i == teacher id new2old[i] (string)
+2026-11-24T02:49:16,align,-,vocab8192_commands_decode_teacher(new2old[ids_s])==text,200/200,1,
+2026-11-24T02:49:16,align,-,vocab8192_commands_teacher_own_tokenization_differs,56/200,1,token: öğrenci 10427 / öğretmen kendi 10337 (fark varsa ayrı tokenize etmek hizalamayı bozardı)
+2026-11-24T02:49:17,align,-,vocab8192_wikitext_valid_decode_teacher(new2old[ids_s])==text,300/300,1,
+2026-11-24T02:49:17,align,-,vocab8192_wikitext_valid_teacher_own_tokenization_differs,300/300,1,token: öğrenci 47884 / öğretmen kendi 39559 (fark varsa ayrı tokenize etmek hizalamayı bozardı)
+2026-11-24T02:49:17,align,-,vocab16384_token_strings_equal,16384,1,student id i == teacher id new2old[i] (string)
+2026-11-24T02:49:17,align,-,vocab16384_commands_decode_teacher(new2old[ids_s])==text,200/200,1,
+2026-11-24T02:49:17,align,-,vocab16384_commands_teacher_own_tokenization_differs,33/200,1,token: öğrenci 10381 / öğretmen kendi 10337 (fark varsa ayrı tokenize etmek hizalamayı bozardı)
+2026-11-24T02:49:17,align,-,vocab16384_wikitext_valid_decode_teacher(new2old[ids_s])==text,300/300,1,
+2026-11-24T02:49:17,align,-,vocab16384_wikitext_valid_teacher_own_tokenization_differs,297/300,1,token: öğrenci 42969 / öğretmen kendi 39559 (fark varsa ayrı tokenize etmek hizalamayı bozardı)
+2026-11-24T02:49:17,align,-,vocab32768_token_strings_equal,32768,1,student id i == teacher id new2old[i] (string)
+2026-11-24T02:49:17,align,-,vocab32768_commands_decode_teacher(new2old[ids_s])==text,200/200,1,
+2026-11-24T02:49:17,align,-,vocab32768_commands_teacher_own_tokenization_differs,15/200,1,token: öğrenci 10356 / öğretmen kendi 10337 (fark varsa ayrı tokenize etmek hizalamayı bozardı)
+2026-11-24T02:49:17,align,-,vocab32768_wikitext_valid_decode_teacher(new2old[ids_s])==text,300/300,1,
+2026-11-24T02:49:17,align,-,vocab32768_wikitext_valid_teacher_own_tokenization_differs,220/300,1,token: öğrenci 40274 / öğretmen kendi 39559 (fark varsa ayrı tokenize etmek hizalamayı bozardı)
+2026-11-24T02:49:21,align,-,chunked_vs_reference_smol360_sft,2.38e-07,1,loss 4.938216 ref 4.938216 kl 1.555380 ref 1.555380 n=216
+2026-11-24T02:49:23,align,-,chunked_vs_reference_SmolLM2-135M-Instruct(self),2.38e-07,1,loss 0.000000 ref -0.000000 kl 0.000000 ref -0.000000 n=216
+2026-11-24T02:49:23,align,-,self_distill_KL(renormalized),0.00e+00,1,öğrenci = öğretmen[new2old]; yeniden normalizasyon doğruysa KL=0
+2026-11-24T02:49:23,align,-,teacher_mass_kept_by_vocab8192,0.8514,1,seçip normalize etmeden önceki ortalama olasılık kütlesi (atılan = 1 - bu)
+2026-11-24T03:03:04,resume,A/cpu,killed,rc=1,1,"step 20'te taskkill /F; kalan durumlar ['step_0000008.pt', 'step_0000016.pt']"
+2026-11-24T03:04:25,resume,A/cpu,resume_rc,0,1,"RESUME step_0000016.pt: adım 16, en iyi None, bad_evals 0, veri {""epoch"": 1, ""pos"": 128}, CSV'den 4 satır silindi"
+2026-11-24T03:04:30,resume,A/cpu,final_step,40 vs 40,1,
+2026-11-24T03:04:30,resume,A/cpu,max_abs_weight_diff,0.000e+00,1,0 = bit-bit aynı
+2026-11-24T03:04:30,resume,A/cpu,max_abs_adam_state_diff,0.000e+00,1,
+2026-11-24T03:04:30,resume,A/cpu,data_state_equal,True,1,"{""epoch"": 1, ""pos"": 320}"
+2026-11-24T03:04:30,resume,A/cpu,last_loss,0.330172 vs 0.330172,1,kl 0.137711/0.137711 ce 0.109499/0.109499
+2026-11-24T03:04:30,resume,A/cpu,csv_rows_no_duplicates,42 rows (ref 42),1,
+2026-11-24T03:04:30,resume,A/cpu,eval_rows_equal,True,1,"[('20', '0.28894', '0.2500', ''), ('40', '0.08747', '0.7500', '')]"
+2026-11-24T03:06:02,savecrash,A/cpu,crashed_during_save,rc=137,1,"step 24 kaydında öldü; state/: ['step_0000016.pt', 'step_0000020.pt', 'step_0000024.pt.tmp']"
+2026-11-24T03:06:02,savecrash,A/cpu,corrupt_final_file_planted,step_0000024.pt,1,4096 bayt (geçerli torch.save değil)
+2026-11-24T03:07:21,savecrash,A/cpu,resume_rc,0,1,"yarım kalmış geçici dosya siliniyor: step_0000024.pt.tmp | durum bozuk, atlanıyor: step_0000024.pt (RuntimeError: PytorchStreamReader failed reading zip archive: failed finding central dir | RESUME step_0000020.pt: adım 20, en iyi [0.25, 0.28894406376462994], bad_evals 0, veri {""epoch"": 1, ""pos"": 160}, CSV'den 4 satır "
+2026-11-24T03:07:27,savecrash,A/cpu,final_step,40 vs 40,1,
+2026-11-24T03:07:27,savecrash,A/cpu,max_abs_weight_diff,0.000e+00,1,0 = bit-bit aynı
+2026-11-24T03:07:27,savecrash,A/cpu,max_abs_adam_state_diff,0.000e+00,1,
+2026-11-24T03:07:27,savecrash,A/cpu,data_state_equal,True,1,"{""epoch"": 1, ""pos"": 320}"
+2026-11-24T03:07:27,savecrash,A/cpu,last_loss,0.330172 vs 0.330172,1,kl 0.137711/0.137711 ce 0.109499/0.109499
+2026-11-24T03:07:27,savecrash,A/cpu,csv_rows_no_duplicates,42 rows (ref 42),1,
+2026-11-24T03:07:27,savecrash,A/cpu,eval_rows_equal,True,1,"[('20', '0.28894', '0.2500', ''), ('40', '0.08747', '0.7500', '')]"
+2026-11-24T03:10:40,resume,B/cpu,killed,rc=1,1,"step 20'te taskkill /F; kalan durumlar ['step_0000008.pt', 'step_0000016.pt']"
+2026-11-24T03:11:41,resume,B/cpu,resume_rc,0,1,"RESUME step_0000016.pt: adım 16, en iyi None, bad_evals 0, veri {""docs"": 5, ""buf"": 347, ""sources"": [{""type"": ""hf"", ""config"": ""cos"
+2026-11-24T03:11:43,resume,B/cpu,final_step,40 vs 40,1,
+2026-11-24T03:11:43,resume,B/cpu,max_abs_weight_diff,0.000e+00,1,0 = bit-bit aynı
+2026-11-24T03:11:44,resume,B/cpu,max_abs_adam_state_diff,0.000e+00,1,
+2026-11-24T03:11:44,resume,B/cpu,data_state_equal,True,1,docs 11
+2026-11-24T03:11:44,resume,B/cpu,last_loss,2.749125 vs 2.749125,1,kl 0.668190/0.668190 ce 2.825491/2.825491
+2026-11-24T03:11:44,resume,B/cpu,csv_rows_no_duplicates,42 rows (ref 42),1,
+2026-11-24T03:11:44,resume,B/cpu,eval_rows_equal,True,1,"[('20', '', '', '1.47867'), ('40', '', '', '1.47573')]"
+2026-11-24T03:12:42,savecrash,B/cpu,crashed_during_save,rc=137,1,"step 24 kaydında öldü; state/: ['step_0000016.pt', 'step_0000020.pt', 'step_0000024.pt.tmp']"
+2026-11-24T03:12:42,savecrash,B/cpu,corrupt_final_file_planted,step_0000024.pt,1,4096 bayt (geçerli torch.save değil)
+2026-11-24T03:13:55,savecrash,B/cpu,resume_rc,0,1,"yarım kalmış geçici dosya siliniyor: step_0000024.pt.tmp | durum bozuk, atlanıyor: step_0000024.pt (RuntimeError: PytorchStreamReader failed reading zip archive: failed finding central dir | RESUME step_0000020.pt: adım 20, en iyi [1.4786748589428402], bad_evals 0, veri {""docs"": 6, ""buf"": 1891, ""sources"": [{""type"": ""hf"
+2026-11-24T03:13:58,savecrash,B/cpu,final_step,40 vs 40,1,
+2026-11-24T03:13:58,savecrash,B/cpu,max_abs_weight_diff,0.000e+00,1,0 = bit-bit aynı
+2026-11-24T03:13:58,savecrash,B/cpu,max_abs_adam_state_diff,0.000e+00,1,
+2026-11-24T03:13:58,savecrash,B/cpu,data_state_equal,True,1,docs 11
+2026-11-24T03:13:58,savecrash,B/cpu,last_loss,2.749125 vs 2.749125,1,kl 0.668190/0.668190 ce 2.825491/2.825491
+2026-11-24T03:13:58,savecrash,B/cpu,csv_rows_no_duplicates,42 rows (ref 42),1,
+2026-11-24T03:13:58,savecrash,B/cpu,eval_rows_equal,True,1,"[('20', '', '', '1.47867'), ('40', '', '', '1.47573')]"
