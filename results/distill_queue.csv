@@ -1,3 +1,7 @@
 timestamp,queue,name,line,student,teacher,out,steps,reason,tokens_seen,train_time_s,best_val,eval_metric,eval_value,eval_csv
 2026-11-24T11:57:05,lineA_v2,A2_v16k_L30,A,checkpoints/vocab16384/smol135_v2,checkpoints/sft/smol360_v2,checkpoints/distill/A2_v16k_L30,1848,early_stopping,3081432,306.1,"[0.98, 0.004163049225520735]",exact_match,0.9175,results/task_eval.csv
 2026-11-24T12:02:48,lineA_v2,A2_v8k_L30,A,checkpoints/vocab8192/smol135_v2,checkpoints/sft/smol360_v2,checkpoints/distill/A2_v8k_L30,1617,early_stopping,2704065,250.2,"[0.975, 0.006296375969193408]",exact_match,0.9029,results/task_eval.csv
+2026-11-24T12:41:25,lineA_v2,A2_v16k_L24,A,checkpoints/pruned/v16384_smol135v2_L24,checkpoints/sft/smol360_v2,checkpoints/distill/A2_v16k_L24,2310,epochs,3851790,309.9,"[0.98, 0.00740363510929719]",exact_match,0.9078,results/task_eval.csv
+2026-11-24T12:47:51,lineA_v2,A2_v8k_L24,A,checkpoints/pruned/v8192_smol135v2_L24,checkpoints/sft/smol360_v2,checkpoints/distill/A2_v8k_L24,2310,epochs,3862950,292.6,"[0.98, 0.0064139170314978546]",exact_match,0.9126,results/task_eval.csv
+2026-11-24T12:53:46,lineA_v2,A2_v16k_L20,A,checkpoints/pruned/v16384_smol135v2_L20,checkpoints/sft/smol360_v2,checkpoints/distill/A2_v16k_L20,2310,early_stopping,3851790,272.3,"[0.975, 0.007641715954927571]",exact_match,0.9078,results/task_eval.csv
+2026-11-24T12:59:29,lineA_v2,A2_v8k_L20,A,checkpoints/pruned/v8192_smol135v2_L20,checkpoints/sft/smol360_v2,checkpoints/distill/A2_v8k_L20,2310,epochs,3862950,261.9,"[0.98, 0.007458262432837851]",exact_match,0.9029,results/task_eval.csv
