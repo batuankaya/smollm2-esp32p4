@@ -45,6 +45,14 @@ CSV_COLUMNS = [
 DTYPES = {"fp32": torch.float32, "bf16": torch.bfloat16}
 
 
+def _load_qat(model, path):
+    """Ternary QAT/PTQ klasörü ise (qat_config.json) ternary + int8 aktivasyonla çalıştır."""
+    import sys as _sys
+    _sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "train"))
+    from ternary import load_qat_if_any
+    return load_qat_if_any(model, path)
+
+
 def load_text(sep: str = "\n") -> str:
     ds = load_dataset("Salesforce/wikitext", "wikitext-2-raw-v1", split="test")
     return sep.join(ds["text"])
@@ -100,6 +108,7 @@ def main():
     t0 = time.time()
     tok = AutoTokenizer.from_pretrained(args.model)
     model = AutoModelForCausalLM.from_pretrained(args.model, dtype=DTYPES[args.dtype])
+    model = _load_qat(model, args.model)
     model.to(args.device).eval()
     n_params = sum(p.numel() for p in model.parameters())
     vocab_size = model.get_input_embeddings().weight.shape[0]

@@ -29,6 +29,9 @@ Kuyruk dosyası (JSON):
   ]
 }
 "args" anahtarları distill.py argümanlarıdır (--anahtar değer; true -> bayrak).
+Aday için isteğe bağlı "requires": bu dosya yoksa aday başlatılmaz (ör. önceki kuyruğun
+<out>/EVAL_DONE.json'u: yarım kalmış bir best/'tan başlamayı önler).
+defaults'ta isteğe bağlı: "summary_csv" (özet CSV'si), "tag_prefix" (eval etiketi öneki, varsayılan "distill_").
 """
 from __future__ import annotations
 
@@ -90,12 +93,22 @@ def load_queue(path):
         c["eval_args"] = {**dflt.get("eval_args", {}), **c.get("eval_args", {})}
         c.setdefault("max_retries", dflt.get("max_retries", 1))
         c.setdefault("delete_states", dflt.get("delete_states", True))
-        if "summary_csv" in dflt:
-            c.setdefault("summary_csv", dflt["summary_csv"])
+        for k in ("summary_csv", "tag_prefix"):
+            if k in dflt:
+                c.setdefault(k, dflt[k])
         cands.append(c)
     names = [c["name"] for c in cands]
     assert len(names) == len(set(names)), "aday adları benzersiz olmalı"
     return cands
+
+
+def missing_input(c):
+    """Öğrenci klasörü ya da "requires" dosyası (ör. önceki kuyruğun EVAL_DONE.json'u) yoksa açıklama."""
+    if not os.path.isdir(absp(c["student"])):
+        return f"öğrenci YOK: {c['student']}"
+    if c.get("requires") and not os.path.exists(absp(c["requires"])):
+        return f"bekleniyor: {c['requires']}"
+    return ""
 
 
 def status(c):
@@ -156,7 +169,7 @@ def train_candidate(c, log, qname):
 def eval_candidate(c, log, qname):
     out = absp(c["out"])
     best = os.path.join(out, "best")
-    tag = f"distill_{c['name']}"
+    tag = c.get("tag_prefix", "distill_") + c["name"]
     ea = dict(c["eval_args"])
     if c["line"] == "A":
         csv_path = absp(ea.pop("out", "results/task_eval.csv"))
@@ -239,7 +252,8 @@ def main():
         cands = [c for c in cands if c["name"] in keep]
     if args.status:
         for c in cands:
-            print(f"  {c['name']:28s} {c['line']}  {status(c):28s} {c['out']}")
+            miss = missing_input(c) if status(c) == "bekliyor" else ""
+            print(f"  {c['name']:28s} {c['line']}  {status(c):28s} {c['out']}" + (f"  ({miss})" if miss else ""))
         return 0
     log = Log(os.path.join(ROOT, "logs", f"queue_{qname}.log"))
     lock = qpath + ".lock"
@@ -253,6 +267,10 @@ def main():
             st = status(c)
             if st == "done":
                 log(f"[{c['name']}] zaten bitti, atlanıyor")
+                continue
+            if st == "bekliyor" and missing_input(c):
+                log(f"[{c['name']}] {missing_input(c)} -> atlanıyor")
+                failed.append(c["name"])
                 continue
             os.makedirs(absp(c["out"]), exist_ok=True)
             if st != "trained (eval bekliyor)" and not train_candidate(c, log, qname):

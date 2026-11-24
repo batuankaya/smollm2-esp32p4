@@ -32,3 +32,6 @@ export/c_ref/runq
 
 # Geçici ölçüm kopyaları (test seti kopyası içerir)
 results/_tmp/
+
+# Kuyruk kilit dosyaları
+train/queues/*.lock

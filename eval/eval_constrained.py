@@ -74,7 +74,10 @@ def main():
     torch.set_num_threads(max(1, os.cpu_count() // 2)) if args.device == "cpu" else None
     dtype = {"bf16": torch.bfloat16, "fp16": torch.float16, "fp32": torch.float32}[args.dtype]
     tok = AutoTokenizer.from_pretrained(args.model)
-    model = AutoModelForCausalLM.from_pretrained(args.model, dtype=dtype).to(args.device).eval()
+    model = AutoModelForCausalLM.from_pretrained(args.model, dtype=dtype)
+    sys.path.insert(0, os.path.join(ROOT, "train"))
+    from ternary import load_qat_if_any   # QAT/PTQ klasörü ise ternary + int8 aktivasyon
+    model = load_qat_if_any(model, args.model).to(args.device).eval()
 
     g = build_grammar(S, schema_label, schema_sha)
     eos = tok.convert_tokens_to_ids(EC.IM_END)

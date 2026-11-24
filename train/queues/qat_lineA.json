@@ -1,0 +1,25 @@
+{
+  "_comment": "Hafta 8 ternary QAT, hat A (komut→JSON). Öğrenci = distillation en iyisi (checkpoints/distill/<ad>/best), öğretmen SFT v2 360M, kayıp distillation (alpha 0.5, T 2) + ternary BitLinear (absmean satır başı ölçek, int8 token başı aktivasyon, STE). best/ = kuantize ağırlıklar + qat_config.json; eval fp32 (gerçek kuantize çıktı). Başlat/devam: python train/run_queue.py train/queues/qat_lineA.json ; durum: --status",
+  "defaults": {
+    "teacher_A": "checkpoints/sft/smol360_v2",
+    "teacher_B": "HuggingFaceTB/SmolLM2-360M",
+    "args": {"student_transform": "ternary", "ternary_scale": "row", "act_quant": "int8", "qat_ramp_steps": 0,
+             "alpha": 0.5, "temperature": 2.0, "save_every": 231, "log_every": 20},
+    "args_A": {"batch_size": 32, "grad_accum": 1, "lr": 5e-4, "epochs": 20, "eval_every": 231,
+               "patience": 4, "val_max": 388, "val_em": 200,
+               "train": "data/commands/v2/train.jsonl", "val": "data/commands/v2/val.jsonl"},
+    "eval_args": {"dtype": "fp32"},
+    "tag_prefix": "qat_",
+    "summary_csv": "results/qat_queue.csv",
+    "max_retries": 1,
+    "delete_states": true
+  },
+  "candidates": [
+    {"name": "QA_v16k_L30", "line": "A", "student": "checkpoints/distill/A2_v16k_L30/best", "requires": "checkpoints/distill/A2_v16k_L30/EVAL_DONE.json", "out": "checkpoints/qat/QA_v16k_L30"},
+    {"name": "QA_v8k_L30",  "line": "A", "student": "checkpoints/distill/A2_v8k_L30/best",  "out": "checkpoints/qat/QA_v8k_L30"},
+    {"name": "QA_v16k_L24", "line": "A", "student": "checkpoints/distill/A2_v16k_L24/best", "requires": "checkpoints/distill/A2_v16k_L24/EVAL_DONE.json", "out": "checkpoints/qat/QA_v16k_L24"},
+    {"name": "QA_v8k_L24",  "line": "A", "student": "checkpoints/distill/A2_v8k_L24/best",  "out": "checkpoints/qat/QA_v8k_L24"},
+    {"name": "QA_v16k_L20", "line": "A", "student": "checkpoints/distill/A2_v16k_L20/best", "requires": "checkpoints/distill/A2_v16k_L20/EVAL_DONE.json", "out": "checkpoints/qat/QA_v16k_L20"},
+    {"name": "QA_v8k_L20",  "line": "A", "student": "checkpoints/distill/A2_v8k_L20/best",  "out": "checkpoints/qat/QA_v8k_L20"}
+  ]
+}

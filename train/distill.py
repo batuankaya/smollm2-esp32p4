@@ -88,8 +88,77 @@ TASARIM (sunum için)
 6) GENİŞLETİLEBİLİRLİK (QAT)
    Öğrenci, kayıpta yalnızca student.model(...) (gövde) ve student.lm_head(...)
    üzerinden kullanılır. --student_transform ile kayıtlı bir dönüşüm modeli
-   sarar/değiştirir (ör. hafta 8: nn.Linear -> ternary BitLinear, absmean+STE).
-   Yeni dönüşüm: @register_transform("ad") ile bir fonksiyon ekle.
+   sarar/değiştirir (hafta 8: "ternary", aşağıda 7). Yeni dönüşüm:
+   @register_transform("ad") ile bir fonksiyon ekle.
+
+7) TERNARY QAT (hafta 8; kod: train/ternary.py, --student_transform ternary)
+   Hedef: gövdedeki her lineer katman (q,k,v,o, gate,up,down) ağırlıkları yalnızca
+   {-1, 0, +1} × ölçek olsun (log2(3) = 1.58 bit/ağırlık, BitNet b1.58).
+   Embedding ve ona BAĞLI (tied) lm_head ternary yapılmaz (int8, dışa aktarmada).
+
+   a) absmean ağırlık kuantizasyonu
+        s = mean(|W|)                         (W'nin her SATIRI = her çıkış kanalı için)
+        T = clamp(round(W / s), -1, 1)        ∈ {-1, 0, +1}
+        W_q = T · s
+      |W| ortalamanın yarısından küçük ağırlıklar 0 olur (sıfır oranı ~%30), büyükler
+      ±s. Ortalama (max değil) kullanılır: max'a göre ölçeklemek çoğu ağırlığı 0'a
+      yuvarlardı; tek bir aykırı değer ölçeği bozmaz.
+      Ölçek SATIR başı (--ternary_scale row, varsayılan): her çıkış kanalının kendi
+      ölçeği. Maliyet: matris başına out_features tane float (ör. 576×4 B = 2.3 KB,
+      q_proj 576×576 ternary 2 bit/ağırlık paketle ~83 KB; ihmal edilebilir). C çekirdeğinde
+      maliyet tensör başı ile AYNI: y_i = (s_i · x_s) · Σ_j T_ij · X_q,j  -> çıkış
+      başına bir çarpma, ölçek yalnızca s yerine s[i]. Makaledeki tensör başı ölçek
+      (--ternary_scale tensor) seçenek olarak duruyor; PTQ karşılaştırması
+      results/qat.csv'de.
+
+   b) STE (straight-through estimator) neden gerekli?
+      round() basamak fonksiyonudur: türevi neredeyse her yerde 0. W_q = round(..)·s
+      üzerinden geri yayılan gradyan W'ye hiç ulaşmaz -> ağırlıklar öğrenemez
+      (test_qat.py ste: STE'siz gradyan tamamen 0). STE: ileri geçişte W_q kullan,
+      geri geçişte kuantizasyonu birim fonksiyon say:  dL/dW := dL/dW_q.
+      Kodda:  W_q.detach() + (W - W.detach())   (değeri tam W_q, türevi 1).
+      (Makaledeki W + (W_q - W).detach() ile aynı; ama fp32'de W + (W_q - W) bazen
+      W_q'dan 1 ulp farklı çıkar ve int8 aktivasyon yuvarlamasında büyür —
+      eğitimdeki forward ile kaydedilen modelin forward'ı bit-bit aynı olsun diye.)
+
+   c) Gölge (shadow) ağırlık
+      Optimizer'ın gördüğü parametre fp32 W'dir; her forward'da W_q yeniden
+      hesaplanır. Küçük güncellemeler W'de birikir; W bir yuvarlama eşiğini
+      (±s/2) geçince W_q'da 0 <-> ±1 değişimi olur. Doğrudan T'yi güncelleseydik
+      lr·grad gibi küçük adımlar hep aynı değere geri yuvarlanırdı.
+      BitLinear nn.Linear'dan türer ve parametre adı yine "weight" -> state/
+      (resume) gölge ağırlıkları + AdamW durumunu aynen saklar; resume bit-bit aynı.
+
+   d) Aktivasyon kuantizasyonu (--act_quant int8, varsayılan)
+      Her lineerin girdisi token başı absmax ile int8:
+        x_s = max_j |x_j| / 127,  X_q = clamp(round(x / x_s), -128, 127)
+      ESP çekirdeği int8 aktivasyon × ternary ağırlık olacak (iç döngüde yalnızca
+      tamsayı toplama/çıkarma, çarpma yok). Eğitim bu yuvarlamayı görmezse model
+      kartta görmediği bir gürültüyle karşılaşır; QAT bu gürültüye de uyum sağlar.
+      Token başı: decode'da her adımda tek vektör kuantize edilir, ölçek başka
+      token'lara bağlı değil -> batch/KV-cache üretimi ile birebir aynı sonuç.
+      STE burada da kullanılır (x için). --act_quant none: yalnızca ağırlık.
+
+   e) Yumuşak geçiş (--qat_ramp_steps N, varsayılan 0 = kapalı)
+      İlk N adımda ileri = W + λ(W_q - W), λ: 0 -> 1 (aktivasyon için de).
+      λ yalnızca adım sayısından türetilir (resume'da aynı). Varsayılan kapalı:
+      zaten iyi eğitilmiş bir fp checkpoint'ten başlıyoruz ve eval (λ=1, gerçek
+      ternary) ile eğitim (λ<1) arasında uyumsuzluk olur; rampa sırasında early
+      stopping yanıltıcı sayar. Eval her zaman λ=1 kullanır.
+
+   f) Kayıt ve değerlendirme: GERÇEK kuantize çıktı
+      * state/: gölge fp32 ağırlıklar (resume için).
+      * best/: gölge değil, W_q = T·s ağırlıkları (fp32 HF formatında) +
+        qat_config.json. Düz from_pretrained bile ternary ağırlıkları yükler.
+      * eval_commands.py, bpb.py, eval_constrained.py yükledikten sonra
+        ternary.load_qat_if_any() çağırır: qat_config.json varsa BitLinear'ları
+        "prequantized" kipte (ağırlık yeniden kuantize EDİLMEZ, absmean(T·s) != s)
+        kurar, int8 aktivasyonu açar ve ağırlıkların gerçekten T·s olduğunu doğrular.
+      * Eğitim içi eval de aynı kuantize forward'ı kullanır (BitLinear her zaman
+        kuantize eder). test_qat.py evalcons: best/'dan yüklenen model ile
+        eğitimdeki kuantize forward'ın logit'leri birebir aynı (fp32).
+      * Tamsayı dışa aktarma: python train/ternary.py export --model <best> --out x.safetensors
+        (<ad>.t int8 ∈{-1,0,1}, <ad>.s fp32 ölçek; t·s == best/ ağırlığı doğrulanır).
 """
 from __future__ import annotations
 
@@ -255,11 +324,14 @@ def register_transform(name):
 def _identity(model, args):
     return model
 
-# Hafta 8 örneği (henüz yok):
-# @register_transform("ternary")
-# def _ternary(model, args):
-#     for each nn.Linear in model.model.layers: replace with BitLinear (absmean + STE)
-#     return model
+
+@register_transform("ternary")
+def _ternary(model, args):
+    """Hafta 8 QAT: gövdedeki q/k/v/o/gate/up/down nn.Linear -> BitLinear (absmean + STE,
+    train/ternary.py). Embedding ve bağlı lm_head dokunulmaz (int8, dışa aktarmada)."""
+    import ternary
+    return ternary.apply_ternary(model, scale_mode=getattr(args, "ternary_scale", "row"),
+                                 act_quant=getattr(args, "act_quant", "int8"))
 
 
 # ====================================================================== kayıp
@@ -647,7 +719,14 @@ def save_best(out, student, tok, meta, vocab_map_path):
     """En iyi model -> <out>/best (HF klasörü). best.tmp'ye yaz, sonra yer değiştir."""
     best, tmp, old = (os.path.join(out, x) for x in ("best", "best.tmp", "best.old"))
     shutil.rmtree(tmp, ignore_errors=True)
-    student.save_pretrained(tmp, safe_serialization=True)
+    import ternary
+    if ternary.bitlinears(student):
+        # QAT: best/ GÖLGE ağırlıkları değil, gerçek kuantize ağırlıkları (T*s) +
+        # qat_config.json içerir; eval scriptleri load_qat_if_any ile aktivasyon
+        # kuantizasyonunu da uygular (TASARIM 7e). Gölge ağırlıklar state/ içinde.
+        ternary.save_quantized(student, tmp)
+    else:
+        student.save_pretrained(tmp, safe_serialization=True)
     tok.save_pretrained(tmp)
     if vocab_map_path:
         shutil.copy(vocab_map_path, os.path.join(tmp, "vocab_map.json"))
@@ -675,6 +754,12 @@ def parse_args(argv=None):
     ap.add_argument("--teacher", required=True)
     ap.add_argument("--vocab_map", default="", help="boşsa öğrenci klasöründen bulunur")
     ap.add_argument("--student_transform", default="none", help=f"{list(STUDENT_TRANSFORMS)}")
+    ap.add_argument("--ternary_scale", choices=["row", "tensor"], default="row",
+                    help="ternary: absmean ölçeği satır (çıkış kanalı) başı ya da matris başı")
+    ap.add_argument("--act_quant", choices=["int8", "none"], default="int8",
+                    help="ternary: lineer girdileri token başı absmax int8")
+    ap.add_argument("--qat_ramp_steps", type=int, default=0,
+                    help="ternary: >0 ise ilk N adımda lam 0->1 (tam hassasiyetten ternary'ye yumuşak geçiş)")
     ap.add_argument("--out", required=True, help="checkpoints/distill/<ad>")
     ap.add_argument("--log", default="", help="boşsa <out>/train.log")
     ap.add_argument("--resume", action="store_true", help="<out>/state'teki son sağlam durumdan devam")
@@ -715,6 +800,8 @@ def parse_args(argv=None):
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--deterministic", type=int, default=0, help="1: deterministik CUDA kernel'leri (test)")
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
+    ap.add_argument("--gpu_mem_frac", type=float, default=0.0,
+                    help=">0: bu süreç GPU belleğinin en fazla bu oranını kullanır (GPU paylaşımı; aşarsa OOM bu süreçte olur)")
     ap.add_argument("--test_crash_save_at", type=int, default=0, help=argparse.SUPPRESS)
     args = ap.parse_args(argv)
     A = args.line == "A"
@@ -748,6 +835,8 @@ def main(argv=None):
 
     device = args.device
     cuda = device.startswith("cuda")
+    if cuda and args.gpu_mem_frac > 0:
+        torch.cuda.set_per_process_memory_fraction(args.gpu_mem_frac)
     random.seed(args.seed)
     np.random.seed(args.seed)
     torch.manual_seed(args.seed)
@@ -903,9 +992,13 @@ def main(argv=None):
     if cuda:
         torch.cuda.reset_peak_memory_stats()
     stop_reason = "max_steps" if args.max_steps > 0 else ("epochs" if A else "max_tokens")
+    ramp = args.qat_ramp_steps if args.student_transform == "ternary" else 0
     while step < total:
         t0 = time.time()
         step_tok = 0
+        if ramp:   # lam yalnızca adım sayısından türetilir -> resume'da aynı değer
+            import ternary
+            ternary.set_lambda(student, min(1.0, (step + 1) / ramp))
         for _ in range(args.grad_accum):
             if A:
                 ids, lab, att = collate(data.next_batch(), pad_id)
@@ -999,7 +1092,7 @@ def _brief(s):
 
 BENCH_FIELDS = ["timestamp", "line", "student", "teacher", "vocab", "layers", "batch_size", "grad_accum",
                 "seq_len", "grad_ckpt", "chunk", "steps_measured", "tok_per_s", "s_per_step",
-                "gpu_peak_gb", "ram_peak_gb", "hours_100M_tok", "hours_300M_tok"]
+                "gpu_peak_gb", "ram_peak_gb", "hours_100M_tok", "hours_300M_tok", "transform"]
 
 
 def bench_row(args, t, tok, steps, gpu, ram_peak, vocab, layers):
@@ -1010,11 +1103,15 @@ def bench_row(args, t, tok, steps, gpu, ram_peak, vocab, layers):
            "grad_ckpt": args.grad_ckpt, "chunk": args.chunk, "steps_measured": steps,
            "tok_per_s": f"{tps:.0f}", "s_per_step": f"{t / steps:.3f}", "gpu_peak_gb": f"{gpu:.2f}",
            "ram_peak_gb": f"{ram_peak:.2f}", "hours_100M_tok": f"{100e6 / tps / 3600:.2f}",
-           "hours_300M_tok": f"{300e6 / tps / 3600:.2f}"}
+           "hours_300M_tok": f"{300e6 / tps / 3600:.2f}", "transform": args.student_transform}
     path = args.bench_csv if os.path.isabs(args.bench_csv) else os.path.join(ROOT, args.bench_csv)
     new = not os.path.exists(path)
+    fields = BENCH_FIELDS
+    if not new:   # eski başlıklı dosya (transform sütunu yok) bozulmasın
+        with open(path, encoding="utf-8") as f:
+            fields = next(csv.reader(f))
     with open(path, "a", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=BENCH_FIELDS)
+        w = csv.DictWriter(f, fieldnames=fields, extrasaction="ignore")
         if new:
             w.writeheader()
         w.writerow(row)

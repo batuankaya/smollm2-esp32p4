@@ -56,3 +56,12 @@ timestamp,test,line,item,value,pass,detail
 2026-11-24T03:13:58,savecrash,B/cpu,last_loss,2.749125 vs 2.749125,1,kl 0.668190/0.668190 ce 2.825491/2.825491
 2026-11-24T03:13:58,savecrash,B/cpu,csv_rows_no_duplicates,42 rows (ref 42),1,
 2026-11-24T03:13:58,savecrash,B/cpu,eval_rows_equal,True,1,"[('20', '', '', '1.47867'), ('40', '', '', '1.47573')]"
+2026-11-24T14:33:42,resume,A/cpu,killed,rc=1,1,"step 20'te taskkill /F; kalan durumlar ['step_0000008.pt', 'step_0000016.pt']"
+2026-11-24T14:34:56,resume,A/cpu,resume_rc,0,1,"RESUME step_0000016.pt: adım 16, en iyi None, bad_evals 0, veri {""epoch"": 1, ""pos"": 128}, CSV'den 4 satır silindi"
+2026-11-24T14:34:59,resume,A/cpu,final_step,40 vs 40,1,
+2026-11-24T14:34:59,resume,A/cpu,max_abs_weight_diff,0.000e+00,1,0 = bit-bit aynı
+2026-11-24T14:35:00,resume,A/cpu,max_abs_adam_state_diff,0.000e+00,1,
+2026-11-24T14:35:00,resume,A/cpu,data_state_equal,True,1,"{""epoch"": 1, ""pos"": 320}"
+2026-11-24T14:35:00,resume,A/cpu,last_loss,0.330172 vs 0.330172,1,kl 0.137711/0.137711 ce 0.109499/0.109499
+2026-11-24T14:35:00,resume,A/cpu,csv_rows_no_duplicates,42 rows (ref 42),1,
+2026-11-24T14:35:00,resume,A/cpu,eval_rows_equal,True,1,"[('20', '0.28894', '0.2500', ''), ('40', '0.08747', '0.7500', '')]"

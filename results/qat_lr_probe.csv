@@ -1,0 +1,5 @@
+timestamp,queue,name,line,student,teacher,out,steps,reason,tokens_seen,train_time_s,best_val,eval_metric,eval_value,eval_csv
+2026-11-24T14:06:03,qat_probe,P_lr1e-4_row,A,checkpoints/distill/A2_v8k_L20/best,checkpoints/sft/smol360_v2,checkpoints/_qat_probe/P_lr1e-4_row,200,max_steps,334925,260.1,"[0.07, 0.601619364977463]",exact_match,0.0825,results/task_eval.csv
+2026-11-24T14:13:39,qat_probe,P_lr5e-4_row,A,checkpoints/distill/A2_v8k_L20/best,checkpoints/sft/smol360_v2,checkpoints/_qat_probe/P_lr5e-4_row,200,max_steps,334925,249.1,"[0.45, 0.19556596644603422]",exact_match,0.4029,results/task_eval.csv
+2026-11-24T14:20:59,qat_probe,P_lr1e-3_row,A,checkpoints/distill/A2_v8k_L20/best,checkpoints/sft/smol360_v2,checkpoints/_qat_probe/P_lr1e-3_row,200,max_steps,334925,251.1,"[0.1, 0.3627362499561913]",exact_match,0.1068,results/task_eval.csv
+2026-11-24T14:28:44,qat_probe,P_lr5e-4_tensor,A,checkpoints/distill/A2_v8k_L20/best,checkpoints/sft/smol360_v2,checkpoints/_qat_probe/P_lr5e-4_tensor,200,max_steps,334925,255.4,"[0.26, 0.2663975966237757]",exact_match,0.3058,results/task_eval.csv

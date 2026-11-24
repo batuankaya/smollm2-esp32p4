@@ -1,0 +1,3 @@
+timestamp,line,bench_student,steps,distill_tok_per_s,qat_tok_per_s,slowdown,distill_gpu_peak_gb,qat_gpu_peak_gb,ref_distill_tok_per_s,ref_config,est_qat_hours_100M_tok,note
+2026-11-24T13:53:45,B,checkpoints/pruned/v8192_base135_L20,30,2979,1722,1.730,2.48,2.52,12252,checkpoints/vocab16384/SmolLM2-135M-Instruct bs4x8 seq1024,3.92,GPU paylaşımlı (başka eğitim çalışıyor); oran art arda iki koşudan
+2026-11-24T13:54:31,A,checkpoints/distill/A2_v8k_L20/best,30,3799,2484,1.529,2.64,2.74,10036,checkpoints/vocab16384/SmolLM2-135M-Instruct bs32x1 seq128,4.23,GPU paylaşımlı (başka eğitim çalışıyor); oran art arda iki koşudan

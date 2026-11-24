@@ -29,6 +29,7 @@ Derin öğrenme dersi projesi. Hazır bir dil modelini (SmolLM2-135M-Instruct) v
 - Vocab küçültme: `python train/vocab_reduce.py --src <ckpt> --vocab_size 16384 --task_data data/commands/v2/train.jsonl --out checkpoints/vocab16384/<ad>` (base için `--task_weight 0`)
 - Budama: `python train/prune.py --src <ckpt> --calib commands|wikitext --k 6 --strategy bi --name <ad>` → `checkpoints/pruned/<ad>_L<kalan>`
 - Distillation kuyruğu: `python train/run_queue.py train/queues/<kuyruk>.json` (kesintiden sonra aynı komut; `--status` durum). Tek koşu: `python train/distill.py --line A|B --student ... --teacher ... --out checkpoints/distill/<ad>`
+- Ternary QAT: `python train/distill.py ... --student_transform ternary` (varsayılan satır başı absmean ölçek + token başı int8 aktivasyon, lr 5e-4); kuyruklar `train/queues/qat_lineA.json`, `qat_lineB.json` (B, distillation bitmeden başlamaz). PTQ referansı: `python eval/qat_ptq.py --line A|B --src <ckpt>` → `results/qat.csv`; testler `python train/test_qat.py all`; export `python train/ternary.py export ...`. QAT modellerini elle değerlendirirken `--dtype fp32`.
 - Test seti: `data/commands/test_draft_src.txt` düzenle → `python eval/build_testset.py` → `python eval/check_testset.py data/commands/test_draft.jsonl`
 - PC C derleyicisi: w64devkit, `C:/Users/user/tools/w64devkit/bin` (PATH'te değil; `export PATH=/c/Users/user/tools/w64devkit/bin:$PATH` sonra `make -C export/c_ref`)
 - Dışa aktarma (llama2.c formatı, çıktılar `checkpoints/export/`):

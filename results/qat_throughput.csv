@@ -1,0 +1,7 @@
+timestamp,line,student,teacher,vocab,layers,batch_size,grad_accum,seq_len,grad_ckpt,chunk,steps_measured,tok_per_s,s_per_step,gpu_peak_gb,ram_peak_gb,hours_100M_tok,hours_300M_tok,transform
+2026-11-24T13:49:53,A,checkpoints/distill/A2_v8k_L20/best,checkpoints/sft/smol360_v2,8192,20,16,1,128,0,2048,25,3936,0.209,2.64,2.38,7.06,21.17,none
+2026-11-24T13:50:13,A,checkpoints/distill/A2_v8k_L20/best,checkpoints/sft/smol360_v2,8192,20,16,1,128,0,2048,25,2441,0.338,2.74,2.41,11.38,34.14,ternary
+2026-11-24T13:52:18,B,checkpoints/pruned/v8192_base135_L20,HuggingFaceTB/SmolLM2-360M,8192,20,1,8,512,0,2048,25,2979,1.375,2.48,1.83,9.33,27.98,none
+2026-11-24T13:53:44,B,checkpoints/pruned/v8192_base135_L20,HuggingFaceTB/SmolLM2-360M,8192,20,1,8,512,0,2048,25,1722,2.379,2.52,1.90,16.13,48.40,ternary
+2026-11-24T13:54:10,A,checkpoints/distill/A2_v8k_L20/best,checkpoints/sft/smol360_v2,8192,20,16,1,128,0,2048,25,3799,0.217,2.64,2.38,7.31,21.94,none
+2026-11-24T13:54:30,A,checkpoints/distill/A2_v8k_L20/best,checkpoints/sft/smol360_v2,8192,20,16,1,128,0,2048,25,2484,0.332,2.74,2.40,11.18,33.55,ternary

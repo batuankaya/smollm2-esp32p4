@@ -219,7 +219,9 @@ def main():
 
     dtype = {"bf16": torch.bfloat16, "fp16": torch.float16, "fp32": torch.float32}[args.dtype]
     tok = AutoTokenizer.from_pretrained(args.model)
-    model = AutoModelForCausalLM.from_pretrained(args.model, dtype=dtype).to(args.device).eval()
+    model = AutoModelForCausalLM.from_pretrained(args.model, dtype=dtype)
+    from ternary import load_qat_if_any   # train/ternary.py: QAT/PTQ klasörü ise ternary + int8 aktivasyon
+    model = load_qat_if_any(model, args.model).to(args.device).eval()
 
     t0 = time.time()
     summary, breakdown, rows = evaluate(model, tok, examples, args.batch_size,
