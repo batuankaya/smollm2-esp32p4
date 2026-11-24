@@ -42,3 +42,9 @@ timestamp,tag,model,test,n,json_valid,schema_valid,exact_match,intent_acc,slot_f
 2026-11-24T13:14:37,pruned_nodistill_v2,checkpoints/pruned/v8192_smol135v2_L24,data/commands/test_draft.jsonl,206,0.9709,0.7524,0.4612,0.9223,0.6104,0.6415,0.5822,0.9167,24,bf16,32,64,17.2
 2026-11-24T13:15:03,pruned_nodistill_v2,checkpoints/pruned/v16384_smol135v2_L20,data/commands/test_draft.jsonl,206,0.3398,0.1553,0.0340,0.3107,0.1519,0.2913,0.1027,0.2500,24,bf16,32,64,20.3
 2026-11-24T13:15:30,pruned_nodistill_v2,checkpoints/pruned/v8192_smol135v2_L20,data/commands/test_draft.jsonl,206,0.3398,0.1650,0.0340,0.3107,0.1468,0.2816,0.0993,0.2083,24,bf16,32,64,20.3
+2026-11-24T13:17:04,distill_A2_v16k_L30_constrained,checkpoints/distill/A2_v16k_L30/best,data/commands/test_draft.jsonl,206,1.0000,1.0000,0.9320,0.9709,0.9622,0.9655,0.9589,1.0000,24,bf16,16,64,26.8
+2026-11-24T13:17:39,distill_A2_v8k_L30_constrained,checkpoints/distill/A2_v8k_L30/best,data/commands/test_draft.jsonl,206,1.0000,1.0000,0.9078,0.9660,0.9432,0.9481,0.9384,1.0000,24,bf16,16,64,26.8
+2026-11-24T13:18:07,distill_A2_v16k_L24_constrained,checkpoints/distill/A2_v16k_L24/best,data/commands/test_draft.jsonl,206,1.0000,1.0000,0.9078,0.9806,0.9465,0.9547,0.9384,1.0000,24,bf16,16,64,21.0
+2026-11-24T13:18:37,distill_A2_v8k_L24_constrained,checkpoints/distill/A2_v8k_L24/best,data/commands/test_draft.jsonl,206,1.0000,1.0000,0.9126,0.9757,0.9448,0.9514,0.9384,1.0000,24,bf16,16,64,21.9
+2026-11-24T13:19:03,distill_A2_v16k_L20_constrained,checkpoints/distill/A2_v16k_L20/best,data/commands/test_draft.jsonl,206,1.0000,1.0000,0.9078,0.9757,0.9446,0.9545,0.9349,1.0000,24,bf16,16,64,18.0
+2026-11-24T13:19:29,distill_A2_v8k_L20_constrained,checkpoints/distill/A2_v8k_L20/best,data/commands/test_draft.jsonl,206,1.0000,1.0000,0.8981,0.9709,0.9412,0.9510,0.9315,0.9583,24,bf16,16,64,18.5
