@@ -29,3 +29,6 @@ logs/
 export/c_ref/*.exe
 export/c_ref/run
 export/c_ref/runq
+
+# Geçici ölçüm kopyaları (test seti kopyası içerir)
+results/_tmp/
