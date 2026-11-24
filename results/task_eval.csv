@@ -26,3 +26,9 @@ timestamp,tag,model,test,n,json_valid,schema_valid,exact_match,intent_acc,slot_f
 2026-11-24T03:21:21,sft_v2_constrained,checkpoints/sft/smol135_v2,data/commands/test_draft.jsonl,206,1.0000,1.0000,0.9369,0.9854,0.9709,0.9693,0.9726,1.0000,24,bf16,16,64,11.4
 2026-11-24T03:21:39,sft_v2,checkpoints/sft/smol360_v2,data/commands/test_draft.jsonl,206,1.0000,0.9806,0.9223,0.9854,0.9576,0.9495,0.9658,0.9583,24,bf16,16,64,10.3
 2026-11-24T03:21:58,sft_v2_constrained,checkpoints/sft/smol360_v2,data/commands/test_draft.jsonl,206,1.0000,1.0000,0.9272,0.9854,0.9626,0.9561,0.9692,0.9583,24,bf16,16,64,11.0
+2026-11-24T03:26:48,sft_v2_vocab32768,checkpoints/vocab32768/smol135_v2,data/commands/test_draft.jsonl,206,1.0000,0.9903,0.9272,0.9854,0.9658,0.9658,0.9658,1.0000,24,bf16,16,64,228.7
+2026-11-24T03:28:14,sft_v2_vocab32768_constrained,checkpoints/vocab32768/smol135_v2,data/commands/test_draft.jsonl,206,1.0000,1.0000,0.9369,0.9854,0.9709,0.9693,0.9726,1.0000,24,bf16,16,64,79.0
+2026-11-24T03:29:54,sft_v2_vocab16384,checkpoints/vocab16384/smol135_v2,data/commands/test_draft.jsonl,206,1.0000,0.9903,0.9223,0.9854,0.9640,0.9656,0.9623,1.0000,24,bf16,16,64,27.5
+2026-11-24T03:30:28,sft_v2_vocab16384_constrained,checkpoints/vocab16384/smol135_v2,data/commands/test_draft.jsonl,206,1.0000,1.0000,0.9272,0.9854,0.9658,0.9658,0.9658,1.0000,24,bf16,16,64,27.5
+2026-11-24T03:31:53,sft_v2_vocab8192,checkpoints/vocab8192/smol135_v2,data/commands/test_draft.jsonl,206,1.0000,0.9806,0.9126,0.9806,0.9538,0.9522,0.9555,1.0000,24,bf16,16,64,9.8
+2026-11-24T03:32:10,sft_v2_vocab8192_constrained,checkpoints/vocab8192/smol135_v2,data/commands/test_draft.jsonl,206,1.0000,1.0000,0.9175,0.9806,0.9538,0.9522,0.9555,1.0000,24,bf16,16,64,10.0
