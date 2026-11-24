@@ -32,3 +32,5 @@ timestamp,tag,model,test,n,json_valid,schema_valid,exact_match,intent_acc,slot_f
 2026-11-24T03:30:28,sft_v2_vocab16384_constrained,checkpoints/vocab16384/smol135_v2,data/commands/test_draft.jsonl,206,1.0000,1.0000,0.9272,0.9854,0.9658,0.9658,0.9658,1.0000,24,bf16,16,64,27.5
 2026-11-24T03:31:53,sft_v2_vocab8192,checkpoints/vocab8192/smol135_v2,data/commands/test_draft.jsonl,206,1.0000,0.9806,0.9126,0.9806,0.9538,0.9522,0.9555,1.0000,24,bf16,16,64,9.8
 2026-11-24T03:32:10,sft_v2_vocab8192_constrained,checkpoints/vocab8192/smol135_v2,data/commands/test_draft.jsonl,206,1.0000,1.0000,0.9175,0.9806,0.9538,0.9522,0.9555,1.0000,24,bf16,16,64,10.0
+2026-11-24T11:57:04,distill_A2_v16k_L30,C:\dl_proje\checkpoints/distill/A2_v16k_L30\best,data/commands/test_draft.jsonl,206,1.0000,0.9854,0.9175,0.9709,0.9535,0.9585,0.9486,1.0000,24,bf16,32,64,8.1
+2026-11-24T12:02:48,distill_A2_v8k_L30,C:\dl_proje\checkpoints/distill/A2_v8k_L30\best,data/commands/test_draft.jsonl,206,1.0000,0.9806,0.9029,0.9660,0.9466,0.9516,0.9418,1.0000,24,bf16,32,64,5.9

@@ -1,0 +1,3 @@
+timestamp,queue,name,line,student,teacher,out,steps,reason,tokens_seen,train_time_s,best_val,eval_metric,eval_value,eval_csv
+2026-11-24T11:57:05,lineA_v2,A2_v16k_L30,A,checkpoints/vocab16384/smol135_v2,checkpoints/sft/smol360_v2,checkpoints/distill/A2_v16k_L30,1848,early_stopping,3081432,306.1,"[0.98, 0.004163049225520735]",exact_match,0.9175,results/task_eval.csv
+2026-11-24T12:02:48,lineA_v2,A2_v8k_L30,A,checkpoints/vocab8192/smol135_v2,checkpoints/sft/smol360_v2,checkpoints/distill/A2_v8k_L30,1617,early_stopping,2704065,250.2,"[0.975, 0.006296375969193408]",exact_match,0.9029,results/task_eval.csv
