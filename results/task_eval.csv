@@ -22,3 +22,7 @@ timestamp,tag,model,test,n,json_valid,schema_valid,exact_match,intent_acc,slot_f
 2026-11-24T02:59:41,pruned_L15_bi_v2test,checkpoints/pruned/smol135_L15,results/_tmp/test_frozen.jsonl,206,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,24,bf16,32,64,16.2
 2026-11-24T03:00:11,pruned_L24_last_v2test,checkpoints/pruned/smol135_L24_last,results/_tmp/test_frozen.jsonl,206,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,24,bf16,32,64,23.6
 2026-11-24T03:00:40,pruned_L20_last_v2test,checkpoints/pruned/smol135_L20_last,results/_tmp/test_frozen.jsonl,206,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,24,bf16,32,64,19.6
+2026-11-24T03:21:01,sft_v2,checkpoints/sft/smol135_v2,data/commands/test_draft.jsonl,206,1.0000,0.9854,0.9223,0.9854,0.9623,0.9623,0.9623,1.0000,24,bf16,16,64,10.8
+2026-11-24T03:21:21,sft_v2_constrained,checkpoints/sft/smol135_v2,data/commands/test_draft.jsonl,206,1.0000,1.0000,0.9369,0.9854,0.9709,0.9693,0.9726,1.0000,24,bf16,16,64,11.4
+2026-11-24T03:21:39,sft_v2,checkpoints/sft/smol360_v2,data/commands/test_draft.jsonl,206,1.0000,0.9806,0.9223,0.9854,0.9576,0.9495,0.9658,0.9583,24,bf16,16,64,10.3
+2026-11-24T03:21:58,sft_v2_constrained,checkpoints/sft/smol360_v2,data/commands/test_draft.jsonl,206,1.0000,1.0000,0.9272,0.9854,0.9626,0.9561,0.9692,0.9583,24,bf16,16,64,11.0
