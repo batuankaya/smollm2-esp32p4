@@ -183,6 +183,7 @@ def schema_jsons():
                 "color": ["blue"], "query": ["the beatles", "jazz"],
                 "text": ["call mom"], "location": ["izmir", "new york"]}
     num_vals = {"seconds": [5, 60, 720, 5400, 86400], "in_minutes": [1, 20, 1440],
+                "hours": [1, 2, 24], "minutes": [1, 30, 90, 1440], "in_hours": [1, 2, 24],  # şema v2
                 "brightness": [0, 30, 100], "volume": [0, 45, 100],
                 "celsius": [5, 22, 21.5, 35], "delta": [1, -1, 2.5, -10]}
     time_vals = ["06:30", "07:00", "19:00", "12:00", "00:00", "23:59", "02:30", "10:15"]

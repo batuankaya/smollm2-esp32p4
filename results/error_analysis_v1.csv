@@ -1,0 +1,33 @@
+model,category,count,ids
+sft__smol135,_n_examples,206,
+sft__smol135,_total_errors,53,t001 t002 t004 t008 t009 t012 t021 t023 t026 t031 t033 t034 t037 t042 t052 t061 t063 t064 t067 t076 t078 t082 t084 t091 t097 t107 t108 t113 t115 t117 t119 t128 t130 t132 t133 t137 t142 t143 t145 t147 t149 t150 t153 t156 t162 t168 t170 t173 t190 t191 t193 t194 t198
+sft__smol135,intent_unknown_as_cmd,5,t190 t191 t193 t194 t198
+sft__smol135,intent_cmd_as_unknown,2,t150 t153
+sft__smol135,intent_cmd_confusion,3,t042 t143 t149
+sft__smol135,schema_invalid,7,t021 t061 t063 t078 t108 t137 t156
+sft__smol135,duration_arith,5,t031 t033 t034 t037 t052
+sft__smol135,clock_time,8,t002 t004 t008 t009 t021 t023 t026 t132
+sft__smol135,direction_reversed,5,t064 t082 t091 t113 t117
+sft__smol135,action_other,5,t061 t063 t078 t108 t115
+sft__smol135,missing_handling,6,t002 t021 t076 t084 t132 t133
+sft__smol135,slot_value_case,1,t137
+sft__smol135,slot_value_span,7,t012 t067 t107 t119 t142 t145 t173
+sft__smol135,numeric_other,1,t097
+sft__smol135,extra_slot,7,t001 t021 t076 t130 t133 t156 t162
+sft__smol135,dropped_slot,8,t002 t023 t084 t115 t128 t132 t147 t168
+sft__smol360,_n_examples,206,
+sft__smol360,_total_errors,46,t001 t004 t008 t016 t018 t021 t023 t026 t031 t034 t037 t042 t050 t052 t061 t063 t073 t075 t076 t078 t082 t097 t107 t110 t111 t113 t115 t117 t119 t128 t130 t132 t143 t145 t147 t153 t156 t162 t170 t181 t187 t190 t192 t194 t198 t206
+sft__smol360,intent_unknown_as_cmd,6,t181 t187 t190 t192 t194 t198
+sft__smol360,intent_cmd_as_unknown,1,t153
+sft__smol360,intent_cmd_confusion,2,t042 t143
+sft__smol360,schema_invalid,12,t001 t008 t016 t021 t023 t061 t063 t110 t111 t130 t156 t162
+sft__smol360,duration_arith,6,t031 t034 t037 t050 t052 t145
+sft__smol360,clock_time,6,t004 t018 t021 t023 t026 t132
+sft__smol360,direction_reversed,1,t113
+sft__smol360,action_other,7,t061 t063 t078 t110 t111 t115 t117
+sft__smol360,missing_handling,3,t021 t076 t132
+sft__smol360,slot_value_case,0,
+sft__smol360,slot_value_span,3,t107 t119 t145
+sft__smol360,numeric_other,2,t073 t097
+sft__smol360,extra_slot,14,t001 t004 t008 t016 t018 t021 t075 t076 t082 t111 t130 t156 t162 t206
+sft__smol360,dropped_slot,6,t023 t082 t115 t128 t132 t147

@@ -1,8 +1,8 @@
-"""Test setindeki her beklenen JSON'un train/command_schema.md (v1.1) kurallarına uyduğunu kontrol eder.
+"""Test setindeki her beklenen JSON'un train/command_schema.md (v1.1) kurallarına uyduğunu kontrol eder (şema v2).
 
 Kullanım: python eval/check_testset.py [data/commands/test_draft.jsonl]
 train/schema.py varsa onun validate() fonksiyonu da çalıştırılır; reddettikleri yalnızca
-UYARI olarak yazılır (başarısızlık sayılmaz) — karar verici kontrol bu dosyadaki v1.1 kontrolüdür.
+UYARI olarak yazılır (başarısızlık sayılmaz) — karar verici kontrol bu dosyadaki v2 kontrolüdür.
 """
 import json
 import re
@@ -23,13 +23,14 @@ def pos_int(v): return is_int(v) and v > 0
 def ampm(v): return v is False  # v1.1: yalnızca false yazılır
 def stripped(v): return is_lstr(v) and not v.startswith(("to ", "the ", "my "))  # text/label
 
-# Şema v1.1. intent -> (slot -> kontrol fonksiyonu, kanonik sırada),
+# Şema v2 (süreler bileşenlerle). intent -> (slot -> kontrol fonksiyonu, kanonik sırada),
 # zorunlu gruplar: (grup, missing'e yazılacak ad) — gruptan biri yeterli
 SCHEMA = {
-    "set_alarm": ({"time": TIME_RE.match, "ampm": ampm, "in_minutes": pos_int,
+    "set_alarm": ({"time": TIME_RE.match, "ampm": ampm, "in_hours": pos_int, "in_minutes": pos_int,
                    "repeat": lambda v: v in {"once", "daily", "weekdays", "weekends"},
-                   "label": stripped}, [(["time", "in_minutes"], "time")]),
-    "set_timer": ({"seconds": pos_int, "label": stripped}, [(["seconds"], "seconds")]),
+                   "label": stripped}, [(["time", "in_hours", "in_minutes"], "time")]),
+    "set_timer": ({"hours": pos_int, "minutes": pos_int, "seconds": pos_int, "label": stripped},
+                  [(["hours", "minutes", "seconds"], "duration")]),
     "cancel": ({"target": lambda v: v in {"alarm", "timer", "reminder", "all"}, "label": stripped},
                [(["target"], "target")]),
     "light": ({"action": lambda v: v in {"on", "off", "dim", "brighten", "set"}, "room": is_lstr,
@@ -39,7 +40,7 @@ SCHEMA = {
     "media": ({"action": lambda v: v in {"play", "pause", "resume", "stop", "next", "previous",
                                          "volume_up", "volume_down", "set_volume"},
                "query": is_lstr, "volume": pct}, [(["action"], "action")]),  # query: baştaki "the" serbest
-    "reminder": ({"text": stripped, "time": TIME_RE.match, "ampm": ampm, "in_minutes": pos_int,
+    "reminder": ({"text": stripped, "time": TIME_RE.match, "ampm": ampm, "in_hours": pos_int, "in_minutes": pos_int,
                   "day": lambda v: v in DAYS}, [(["text"], "text")]),
     "weather": ({"location": is_lstr, "day": lambda v: v in DAYS}, []),
     "unknown": ({}, []),
@@ -70,8 +71,15 @@ def check(obj):
         errs.append(f"slot sırası şema sırasından farklı: {list(slots)} (beklenen {order})")
     if intent == "thermostat" and "celsius" in slots and "delta" in slots:
         errs.append("celsius ve delta birlikte")
-    if "time" in slots and "in_minutes" in slots:
-        errs.append("time ve in_minutes birlikte")
+    rel = "in_hours" in slots or "in_minutes" in slots
+    if "time" in slots and rel:
+        errs.append("time ve in_hours/in_minutes birlikte")
+    if "day" in slots and rel:
+        errs.append("day ve in_hours/in_minutes birlikte")
+    # v2: üst birim varken alt birim < 60 (söylendiği gibi ama "1 hour 75 minutes" yazımı yok)
+    for big, small in (("hours", "minutes"), ("minutes", "seconds"), ("in_hours", "in_minutes")):
+        if big in slots and small in slots and is_int(slots[small]) and slots[small] >= 60:
+            errs.append(f"{big} varken {small} >= 60")
     if "ampm" in slots:
         if "time" not in slots:
             errs.append("ampm var ama time yok")
@@ -139,7 +147,7 @@ def main():
             n_bad += 1
             print(f"HATA {r['id']} {r['text']!r}: {'; '.join(errs)}")
 
-    if warns:  # schema.py henüz v1.1'e güncellenmemiş olabilir → başarısızlık sayılmaz
+    if warns:  # schema.py ile ayrışma → başarısızlık sayılmaz ama gösterilir
         print(f"\nUYARI: train/schema.py {len(warns)} örneği reddetti (başarısızlık sayılmadı):")
         for w in warns:
             print("  " + w)

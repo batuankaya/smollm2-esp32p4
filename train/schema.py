@@ -1,4 +1,4 @@
-"""Komut şeması v1.1'in (train/command_schema.md) makine-okunur karşılığı.
+"""Komut şeması v2'nin (train/command_schema.md) makine-okunur karşılığı.
 
 Kullanım:
     from schema import validate, dumps
@@ -17,9 +17,9 @@ burada belgeleniyor; değiştirmek için yalnızca bu dosyayı güncellemek yete
      `celsius`, `delta`'dan hiçbiri yoksa `missing` = ["celsius"].
      `action:"off"` ile `celsius`/`delta` birlikte olamaz (kapatıp derece
      ayarlamak çelişkili); `action:"on"` + derece olabilir.
-  3. `reminder`/`set_alarm`: `time` ve `in_minutes` aynı anda olamaz;
-     `reminder.day` `in_minutes` ile birlikte olamaz ("in 20 minutes
-     tomorrow" anlamsız). `ampm` yalnızca `false` olabilir, yalnızca
+  3. `reminder`/`set_alarm`: `time` ile göreli `in_hours`/`in_minutes`
+     aynı anda olamaz; `reminder.day` `in_*` ile birlikte olamaz ("in 20
+     minutes tomorrow" anlamsız). `ampm` yalnızca `false` olabilir, yalnızca
      `time`'dan hemen sonra gelir ve o durumda saat 01..12 aralığındadır.
      `set_alarm` için zaman yoksa `missing` = ["time"].
   4. `light`: `brightness` yalnızca `action == "set"` ile gelir; `set`
@@ -29,12 +29,20 @@ burada belgeleniyor; değiştirmek için yalnızca bu dosyayı güncellemek yete
      ile gelir; `query` yalnızca `play` ile gelir.
   6. `missing` yalnızca zorunlu slot adlarını içerebilir, boş liste yazılmaz,
      tekrar içermez; eksik her zorunlu slot `missing`'de olmak zorundadır.
-  7. Değer aralıkları (şemada yok, makul sınırlar): seconds 1..86400,
-     in_minutes 1..1440, celsius 5..35, delta -10..10 ve 0 değil,
-     brightness/volume 0..100.
+  7. Değer aralıkları (şemada yok, makul sınırlar): celsius 5..35,
+     delta -10..10 ve 0 değil, brightness/volume 0..100.
+     v2 süre bileşenleri pozitif int: hours/in_hours 1..24,
+     minutes/in_minutes 1..1440, seconds 1..3600 ("söylendiği gibi" kuralı
+     yüzünden "90 minutes" -> minutes:90 geçerli). Üst birim varken alt birim
+     < 60 olmalı ("1 hour 75 minutes" gibi karışık yazım reddedilir):
+     hours varsa minutes < 60, minutes varsa seconds < 60,
+     in_hours varsa in_minutes < 60.
   8. String değerler: boş olmayan, küçük harf, baş/son boşluksuz.
      text/label "to "/"the "/"my " ile başlamaz; room/color/location "to "/"the "
      ile başlamaz; `query` istisna (v1.1: baştaki "the" korunur).
+  9. v2: `set_timer` en az bir süre bileşeni (hours/minutes/seconds) ister;
+     hiçbiri yoksa `missing` = ["duration"] ("duration" gerçek bir slot adı
+     değil, sanal addır).
 """
 from __future__ import annotations
 
@@ -50,21 +58,21 @@ DAYS = ["today", "tomorrow"] + WEEKDAYS
 
 # Her intent için izinli slotlar (kanonik sırada).
 SLOT_ORDER = {
-    "set_alarm": ["time", "ampm", "in_minutes", "repeat", "label"],
-    "set_timer": ["seconds", "label"],
+    "set_alarm": ["time", "ampm", "in_hours", "in_minutes", "repeat", "label"],
+    "set_timer": ["hours", "minutes", "seconds", "label"],
     "cancel": ["target", "label"],
     "light": ["action", "room", "brightness", "color"],
     "thermostat": ["action", "celsius", "delta", "room"],
     "media": ["action", "query", "volume"],
-    "reminder": ["text", "time", "ampm", "in_minutes", "day"],
+    "reminder": ["text", "time", "ampm", "in_hours", "in_minutes", "day"],
     "weather": ["location", "day"],
     "unknown": [],
 }
 
 # Zorunlu slotlar. thermostat için "celsius ya da delta" -> özel durum.
 REQUIRED = {
-    "set_alarm": ["time"],       # in_minutes varsa karşılanmış sayılır
-    "set_timer": ["seconds"],
+    "set_alarm": ["time"],       # in_hours/in_minutes varsa karşılanmış sayılır
+    "set_timer": ["duration"],   # sanal ad: hours/minutes/seconds'tan biri varsa karşılanmış
     "cancel": ["target"],
     "light": ["action"],
     "thermostat": ["celsius"],   # action ya da delta varsa karşılanmış sayılır
@@ -87,12 +95,18 @@ ENUMS = {
 
 # (min, max) -- int alanlar
 INT_RANGES = {
-    ("set_timer", "seconds"): (1, 86400),
+    ("set_timer", "hours"): (1, 24),
+    ("set_timer", "minutes"): (1, 1440),
+    ("set_timer", "seconds"): (1, 3600),
     ("light", "brightness"): (0, 100),
     ("media", "volume"): (0, 100),
+    ("reminder", "in_hours"): (1, 24),
     ("reminder", "in_minutes"): (1, 1440),
+    ("set_alarm", "in_hours"): (1, 24),
     ("set_alarm", "in_minutes"): (1, 1440),
 }
+DURATION_SLOTS = ("hours", "minutes", "seconds")      # set_timer
+REL_SLOTS = ("in_hours", "in_minutes")                # set_alarm / reminder
 # sayı (int ya da float) alanlar
 NUM_RANGES = {
     ("thermostat", "celsius"): (5, 35),
@@ -190,15 +204,23 @@ def validate(obj):
         if slots.get("action") == "off" and ("celsius" in slots or "delta" in slots):
             return False, "thermostat: action=off ile derece birlikte"
     if intent in ("reminder", "set_alarm"):
-        if "time" in slots and "in_minutes" in slots:
-            return False, f"{intent}: time ve in_minutes birlikte"
-        if "in_minutes" in slots and "day" in slots:
-            return False, f"{intent}: in_minutes ve day birlikte"
+        rel = any(k in slots for k in REL_SLOTS)
+        if "time" in slots and rel:
+            return False, f"{intent}: time ve in_hours/in_minutes birlikte"
+        if rel and "day" in slots:
+            return False, f"{intent}: in_hours/in_minutes ve day birlikte"
+        if "in_hours" in slots and slots.get("in_minutes", 0) >= 60:
+            return False, f"{intent}: in_hours varken in_minutes < 60 olmalı"
         if "ampm" in slots:
             if "time" not in slots:
                 return False, "ampm var ama time yok"
             if not 1 <= int(slots["time"][:2]) <= 12:
                 return False, "ampm:false iken saat 01..12 olmalı"
+    if intent == "set_timer":
+        if "hours" in slots and slots.get("minutes", 0) >= 60:
+            return False, "set_timer: hours varken minutes < 60 olmalı"
+        if "minutes" in slots and slots.get("seconds", 0) >= 60:
+            return False, "set_timer: minutes varken seconds < 60 olmalı"
     if intent == "light":
         a = slots.get("action")
         if "brightness" in slots and a != "set":
@@ -221,7 +243,9 @@ def validate(obj):
     if intent == "thermostat":
         absent = [] if any(k in slots for k in ("action", "celsius", "delta")) else ["celsius"]
     elif intent == "set_alarm":
-        absent = [] if ("time" in slots or "in_minutes" in slots) else ["time"]
+        absent = [] if ("time" in slots or any(k in slots for k in REL_SLOTS)) else ["time"]
+    elif intent == "set_timer":
+        absent = [] if any(k in slots for k in DURATION_SLOTS) else ["duration"]
     else:
         absent = [r for r in req if r not in slots]
     if "missing" in obj:
@@ -262,12 +286,21 @@ def validate_str(s: str):
 
 
 if __name__ == "__main__":
-    # Şema belgesindeki örnekler geçerli olmalı.
+    # Şema belgesindeki (v2) örnekler + ek geçerli örnekler.
     examples = [
         '{"intent":"set_alarm","slots":{"time":"06:30","repeat":"weekdays"}}',
         '{"intent":"set_alarm","slots":{},"missing":["time"]}',
-        '{"intent":"set_timer","slots":{"seconds":5400}}',
-        '{"intent":"set_timer","slots":{"seconds":720,"label":"pasta"}}',
+        '{"intent":"set_timer","slots":{"hours":1,"minutes":30}}',
+        '{"intent":"set_timer","slots":{"minutes":12,"label":"pasta"}}',
+        '{"intent":"set_timer","slots":{},"missing":["duration"]}',
+        '{"intent":"set_timer","slots":{"label":"laundry"},"missing":["duration"]}',
+        '{"intent":"set_timer","slots":{"minutes":90}}',
+        '{"intent":"set_timer","slots":{"seconds":90}}',
+        '{"intent":"set_timer","slots":{"minutes":2,"seconds":30}}',
+        '{"intent":"set_timer","slots":{"hours":3,"minutes":20,"label":"roast"}}',
+        '{"intent":"set_timer","slots":{"hours":1,"minutes":5,"seconds":10}}',
+        '{"intent":"reminder","slots":{"text":"stretch","in_hours":2}}',
+        '{"intent":"reminder","slots":{"text":"take the bread out","in_hours":1,"in_minutes":30}}',
         '{"intent":"light","slots":{"action":"off","room":"kitchen"}}',
         '{"intent":"light","slots":{"action":"set","room":"bedroom","brightness":30}}',
         '{"intent":"thermostat","slots":{"delta":1}}',
@@ -276,6 +309,8 @@ if __name__ == "__main__":
         '{"intent":"reminder","slots":{"text":"call mom","in_minutes":20}}',
         '{"intent":"reminder","slots":{"time":"05:00","ampm":false},"missing":["text"]}',
         '{"intent":"set_alarm","slots":{"in_minutes":20}}',
+        '{"intent":"set_alarm","slots":{"in_hours":1,"in_minutes":30}}',
+        '{"intent":"set_alarm","slots":{"in_hours":8,"label":"nap"}}',
         '{"intent":"thermostat","slots":{"action":"off"}}',
         '{"intent":"media","slots":{"action":"play","query":"the beatles"}}',
         '{"intent":"set_alarm","slots":{"time":"02:30","ampm":false,"repeat":"daily"}}',
@@ -305,6 +340,27 @@ if __name__ == "__main__":
         '{"intent":"thermostat","slots":{"action":"off","celsius":20}}',
         '{"intent":"thermostat","slots":{"room":"kitchen"}}',
         '{"intent":"reminder","slots":{"text":"the trash"}}',
+        # v2'ye özgü redler
+        '{"intent":"set_timer","slots":{}}',                                    # missing yazılmamış
+        '{"intent":"set_timer","slots":{},"missing":["seconds"]}',              # v1 adı
+        '{"intent":"set_timer","slots":{"minutes":5},"missing":["duration"]}',  # hem dolu hem missing
+        '{"intent":"set_timer","slots":{"minutes":0}}',                         # pozitif değil
+        '{"intent":"set_timer","slots":{"minutes":-5}}',
+        '{"intent":"set_timer","slots":{"minutes":2.5}}',                       # int değil
+        '{"intent":"set_timer","slots":{"seconds":5400}}',                      # üst sınır 3600
+        '{"intent":"set_timer","slots":{"hours":30}}',                          # üst sınır 24
+        '{"intent":"set_timer","slots":{"minutes":30,"hours":1}}',              # sıra
+        '{"intent":"set_timer","slots":{"label":"tea","minutes":3}}',           # sıra
+        '{"intent":"set_timer","slots":{"hours":1,"minutes":75}}',              # alt birim >= 60
+        '{"intent":"set_timer","slots":{"minutes":1,"seconds":90}}',
+        '{"intent":"set_alarm","slots":{"time":"07:00","in_hours":1}}',         # time + in_*
+        '{"intent":"set_alarm","slots":{"in_minutes":30,"in_hours":1}}',        # sıra
+        '{"intent":"set_alarm","slots":{"in_hours":1,"in_minutes":90}}',
+        '{"intent":"set_alarm","slots":{"hours":1}}',                           # timer slotu alarmda
+        '{"intent":"reminder","slots":{"text":"stretch","in_hours":2,"day":"today"}}',  # in_* + day
+        '{"intent":"reminder","slots":{"text":"stretch","time":"07:00","in_minutes":5}}',
+        '{"intent":"reminder","slots":{"text":"stretch","seconds":30}}',
+        '{"intent":"set_timer","slots":{"in_minutes":5}}',
     ]
     n_fail = 0
     for s in examples:
@@ -320,3 +376,4 @@ if __name__ == "__main__":
         else:
             print(f"red (beklenen): {s:75s} -> {r}")
     print(f"{len(examples)} geçerli + {len(bad)} geçersiz örnek, hata: {n_fail}")
+    raise SystemExit(1 if n_fail else 0)
