@@ -1,0 +1,22 @@
+{
+  "_comment": "Hat A (komut→JSON) adayları, veri v2. Öğrenci: SFT v2 135M → vocab küçültme → BI budama. Öğretmen: SFT v2 360M. Başlat/devam: python train/run_queue.py train/queues/lineA_v2.json ; durum: --status",
+  "defaults": {
+    "teacher_A": "checkpoints/sft/smol360_v2",
+    "teacher_B": "HuggingFaceTB/SmolLM2-360M",
+    "args": {"alpha": 0.5, "temperature": 2.0, "save_every": 200, "log_every": 20},
+    "args_A": {"batch_size": 32, "grad_accum": 1, "lr": 1e-4, "epochs": 10, "eval_every": 231,
+               "patience": 3, "val_max": 388, "val_em": 200,
+               "train": "data/commands/v2/train.jsonl", "val": "data/commands/v2/val.jsonl"},
+    "eval_args": {},
+    "max_retries": 1,
+    "delete_states": true
+  },
+  "candidates": [
+    {"name": "A2_v16k_L30", "line": "A", "student": "checkpoints/vocab16384/smol135_v2"},
+    {"name": "A2_v8k_L30",  "line": "A", "student": "checkpoints/vocab8192/smol135_v2"},
+    {"name": "A2_v16k_L24", "line": "A", "student": "checkpoints/pruned/v16384_smol135v2_L24", "args": {"lr": 2e-4}},
+    {"name": "A2_v8k_L24",  "line": "A", "student": "checkpoints/pruned/v8192_smol135v2_L24",  "args": {"lr": 2e-4}},
+    {"name": "A2_v16k_L20", "line": "A", "student": "checkpoints/pruned/v16384_smol135v2_L20", "args": {"lr": 2e-4}},
+    {"name": "A2_v8k_L20",  "line": "A", "student": "checkpoints/pruned/v8192_smol135v2_L20",  "args": {"lr": 2e-4}}
+  ]
+}
