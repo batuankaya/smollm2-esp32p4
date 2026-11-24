@@ -32,8 +32,9 @@ Derin öğrenme dersi projesi. Hazır bir dil modelini (SmolLM2-135M-Instruct) v
   - HF ↔ C karşılaştırma: `python eval/compare_hf_c.py` → `results/export_check.csv`. fp32'de token'lar birebir aynı olmalı; int8'de birebir eşleşme beklenmez (quantization), ilk farklılaşma ve logit farkına bakılır.
 - Kısıtlı çözümleme (JSON grameri): `python eval/constrained.py --schema train/schema.py --out checkpoints/constrained/grammar_v2.bin --selftest` (şemadan bayt-DFA üretir) → `python eval/eval_constrained.py --model <ckpt> --tag <tag> --schema train/schema.py [--no_constrain]` → C: `run.exe/runq.exe -g grammar.bin`; Python↔C eşleşme: `python eval/compare_constrained_c.py --schema ... --grammar_bin ... --test data/commands/test_draft.jsonl`
 - ESP-IDF v5.5.6: `C:\Users\user\esp\esp-idf-v5.5.6`, araçlar `C:\Users\user\.espressif`. Ortam (PowerShell): `$env:IDF_TOOLS_PATH="C:\Users\user\.espressif"; . C:\Users\user\esp\esp-idf-v5.5.6\export.ps1`
-  - Proje yolundaki Türkçe karakterler/boşluklar yüzünden `idf.py` burada çalışmıyor; `firmware/llm_p4/idf.ps1` sarmalayıcısını kullan (subst P: + CMake/Ninja): `.\idf.ps1 build`, `.\idf.ps1 flash -Port COMx`, `.\idf.ps1 monitor -Port COMx`, `.\idf.ps1 compare -Port COMx` (reset + log + PC beklenen çıktısıyla token farkı)
-  - SD kart modu: `.\idf.ps1 build -Defaults "sdkconfig.defaults;sdkconfig.defaults.sdcard"`; çip v1.x çıkarsa `sdkconfig.defaults.rev1` ile temiz derleme
+  - Proje 2026-11-24'te `C:\dl_proje`'ye taşındı (ASCII yol): `firmware/llm_p4` içinde normal `idf.py set-target esp32p4`, `idf.py build`, `idf.py -p COMx flash monitor` çalışıyor (doğrulandı). Eski OneDrive klasöründe yalnızca `firmware/llm_p4/idf.ps1` sarmalayıcısı çalışır.
+  - Kart karşılaştırması: `.\idf.ps1 compare -Port COMx` (reset + log + PC beklenen çıktısıyla token farkı) ya da `python test/capture_serial.py` + `python test/compare_tokens.py`
+  - SD kart modu: `idf.py -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.sdcard" build`; çip v1.x çıkarsa `sdkconfig.defaults.rev1` ile temiz derleme
   - PC beklenen çıktısı: `bash firmware/llm_p4/test/make_expected.sh`
 
 ## Kurallar
