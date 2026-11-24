@@ -16,3 +16,9 @@ timestamp,tag,model,test,n,json_valid,schema_valid,exact_match,intent_acc,slot_f
 2026-11-24T02:49:15,sft_cpu_constrained_s1.1,checkpoints/sft/smol135,checkpoints/constrained/test_draft_v1.1_snapshot.jsonl,206,1.0000,1.0000,0.7476,0.9515,0.8207,0.8095,0.8322,0.7917,24,fp32,16,64,30.4
 2026-11-24T02:51:27,sft_cpu_normal_s1.1,checkpoints/sft/smol360,checkpoints/constrained/test_draft_v1.1_snapshot.jsonl,206,1.0000,0.9369,0.7767,0.9563,0.8498,0.8300,0.8706,0.7500,24,fp32,16,64,121.7
 2026-11-24T02:52:49,sft_cpu_constrained_s1.1,checkpoints/sft/smol360,checkpoints/constrained/test_draft_v1.1_snapshot.jsonl,206,1.0000,1.0000,0.7864,0.9563,0.8562,0.8389,0.8741,0.7500,24,fp32,16,64,72.3
+2026-11-24T02:58:37,pruned_L30_bi_v2test,checkpoints/pruned/smol135_L30,results/_tmp/test_frozen.jsonl,206,1.0000,0.9320,0.6505,0.9515,0.7513,0.7526,0.7500,0.7917,24,bf16,32,64,14.8
+2026-11-24T02:58:53,pruned_L24_bi_v2test,checkpoints/pruned/smol135_L24,results/_tmp/test_frozen.jsonl,206,0.9660,0.8010,0.4126,0.8932,0.5074,0.5524,0.4692,0.6667,24,bf16,32,64,9.7
+2026-11-24T02:59:16,pruned_L20_bi_v2test,checkpoints/pruned/smol135_L20,results/_tmp/test_frozen.jsonl,206,0.1311,0.0388,0.0146,0.1165,0.0317,0.2174,0.0171,0.2083,24,bf16,32,64,14.9
+2026-11-24T02:59:41,pruned_L15_bi_v2test,checkpoints/pruned/smol135_L15,results/_tmp/test_frozen.jsonl,206,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,24,bf16,32,64,16.2
+2026-11-24T03:00:11,pruned_L24_last_v2test,checkpoints/pruned/smol135_L24_last,results/_tmp/test_frozen.jsonl,206,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,24,bf16,32,64,23.6
+2026-11-24T03:00:40,pruned_L20_last_v2test,checkpoints/pruned/smol135_L20_last,results/_tmp/test_frozen.jsonl,206,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,24,bf16,32,64,19.6
