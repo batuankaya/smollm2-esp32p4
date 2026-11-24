@@ -13,6 +13,8 @@
   "candidates": [
     {"name": "B_v16k_L30", "line": "B", "student": "checkpoints/vocab16384/base135"},
     {"name": "B_v16k_L24", "line": "B", "student": "checkpoints/pruned/v16384_base135_L24"},
+    {"_comment": "ablation: ayni ogrenci, ogretmensiz (yalnizca CE), ayni veri ve token sayisi; distillation katkisini olcer",
+     "name": "B_v16k_L24_CEonly", "line": "B", "student": "checkpoints/pruned/v16384_base135_L24", "args": {"alpha": 0.0}},
     {"name": "B_v8k_L30",  "line": "B", "student": "checkpoints/vocab8192/base135"},
     {"name": "B_v8k_L24",  "line": "B", "student": "checkpoints/pruned/v8192_base135_L24"},
     {"name": "B_v16k_L20", "line": "B", "student": "checkpoints/pruned/v16384_base135_L20"},
