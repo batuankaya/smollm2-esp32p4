@@ -4,6 +4,11 @@ Desteklenen formatlar (Karpathy llama2.c export.py'den, MIT):
   --version 0 : "legacy" v0, fp32. export/c_ref/run.c ile okunur.
   --version 2 : "version2", Q8_0 grup quantization (int8 + grup basina fp32
                 olcek). export/c_ref/runq.c ile okunur.
+  --version 3 : ternary (BitNet b1.58): govde lineerleri 2 bit/agirlik
+                (4 trit/bayt) + satir basi fp32 olcek, embedding int8 + satir
+                basi fp32 olcek, normlar fp32. --hf bir QAT best/ ya da PTQ
+                klasoru olmali (qat_config.json). export/c_ref/runt.c ile
+                okunur. Bayt duzeni: asagidaki TERNARY_FORMAT.
 
 Boyutlar (dim, hidden_dim, katman sayisi, head sayilari, vocab) her zaman
 modelin config'inden VE agirlik tensorlerinin sekillerinden okunur; hicbiri
@@ -59,6 +64,7 @@ Tasarim notlari (sunum icin)
 Kullanim:
   python export/export_llama2c.py --version 0 --out checkpoints/export/smollm2_135m_v0.bin
   python export/export_llama2c.py --version 2 --out checkpoints/export/smollm2_135m_q80.bin
+  python export/export_llama2c.py --version 3 --hf checkpoints/ptq/A2_v8k_L20_row --out checkpoints/export/ptq_A2_v8k_L20_t2.bin
 """
 import argparse
 import json
@@ -267,10 +273,154 @@ def version2_export(w, p, path, seq_len, group_size):
     return group_size
 
 
+# -----------------------------------------------------------------------------
+# version 3: ternary
+
+TERNARY_FORMAT = """
+v3 dosya duzeni (little-endian; tum fp32 bloklar 4 bayt hizali)
+-------------------------------------------------------------------------------
+HEADER (256 bayt)
+  0   uint32  magic 0x616B3432 ("ak42")
+  4   int32   version = 3
+  8   int32x7 dim, hidden_dim, n_layers, n_heads, n_kv_heads, vocab_size, seq_len
+  36  uint8   shared_classifier (1: lm_head = embedding)
+  37  uint8   weight_format     (1: TERNARY_2BIT, 4 trit/bayt, kod = t+1)
+  38  uint8   act_quant         (0: yok (fp32 aktivasyon), 1: int8 token basi absmax)
+  39  uint8   scale_mode        (0: row, 1: tensor; dosyada HER ZAMAN satir basi olcek var)
+  40  uint8   emb_format        (1: int8 + satir (token) basi fp32 olcek)
+  41  3 bayt  0
+  44  float32 act_eps           (x_s = max(max|x|/127, act_eps); Python EPS=1e-5)
+  48  uint32  layer_bytes       (bir katmanin ternary blogunun bayt sayisi)
+  52  12 bayt 0
+  64  "smx1", float32 rope_theta, float32 rms_norm_eps   (v2 ile ayni uzanti)
+  76  .. 255  0
+NORMLAR (fp32)
+  rms_att[n_layers][dim], rms_ffn[n_layers][dim], rms_final[dim]
+EMBEDDING (int8)
+  q[vocab][dim] int8, s[vocab] fp32            satir v = q[v][:] * s[v]
+KATMANLAR  (l = 0..n_layers-1; her katman layer_bytes bayt, ardisik)
+  sirayla wq, wk, wv, wo, w1(gate), w2(down), w3(up); her matris (out, in):
+    s[out]            fp32   satir basi olcek (absmean'den gelen w_s)
+    p[out][in/4]      uint8  paketli trit'ler
+WCLS (yalnizca shared_classifier == 0): q[vocab][dim] int8, s[vocab] fp32
+
+2-bit paketleme: satir i, sutun j'deki trit t in {-1,0,+1}
+  bayt = p[i][j >> 2], bitler 2*(j & 3) .. 2*(j & 3)+1, kod = t + 1
+  (00 -> -1, 01 -> 0, 10 -> +1, 11 -> gecersiz; C yuklerken kontrol eder)
+  yani bayt = c0 | c1<<2 | c2<<4 | c3<<6, c_k = sutun 4b+k'nin kodu.
+"""
+
+V3_MATS = ("wq", "wk", "wv", "wo", "w1", "w2", "w3")
+
+
+def ternary_split(w):
+    """w = T*s (QAT/PTQ'dan gelen, zaten kuantize fp32 agirlik) -> (T int8, s fp32 satir basi).
+    Satirdaki sifir olmayan |w| degerlerinin hepsi s'ye esit oldugu icin s = max|w| (satir).
+    Tamamen sifir satirda s = 1 (degeri onemsiz). T*s == w BIREBIR dogrulanir."""
+    w = w.float()
+    s = w.abs().amax(dim=1)
+    s = torch.where(s > 0, s, torch.ones_like(s))
+    t = torch.round(w / s[:, None])
+    if not torch.equal(t * s[:, None], w) or t.abs().max() > 1:
+        raise SystemExit("agirlik ternary (T*s) degil; --version 3 icin qat best/ ya da ptq klasoru verin")
+    return t.to(torch.int8), s
+
+
+def pack_ternary(t):
+    """(out, in) int8 {-1,0,1} -> (out, in/4) uint8. Kod = t+1; sutun 4b+k -> bitler 2k..2k+1."""
+    out_dim, in_dim = t.shape
+    assert in_dim % 4 == 0
+    c = (t.to(torch.int16) + 1).to(torch.uint8).reshape(out_dim, in_dim // 4, 4)
+    return (c[..., 0] | (c[..., 1] << 2) | (c[..., 2] << 4) | (c[..., 3] << 6)).contiguous()
+
+
+def unpack_ternary(p, in_dim):
+    """pack_ternary'nin tersi (test icin)."""
+    c = torch.stack([(p >> (2 * k)) & 3 for k in range(4)], dim=-1).reshape(p.shape[0], in_dim)
+    return c.to(torch.int8) - 1
+
+
+def quantize_rows_int8(w):
+    """Embedding: satir (token) basi simetrik int8, s = max|w|/127, q = round(w/s) in [-127,127].
+    Geri acma q.float() * s[:, None] (C'de q[j] * s ile ayni fp32 carpim)."""
+    w = w.float()
+    s = w.abs().amax(dim=1) / 127.0
+    s = torch.where(s > 0, s, torch.ones_like(s))
+    q = torch.round(w / s[:, None]).clamp(-127, 127).to(torch.int8)
+    return q, s
+
+
+def v3_sizes(dim, hidden_dim, n_layers, n_heads, n_kv_heads, vocab_size, shared=True):
+    """v3 dosyasinin bayt sayisi (formul; export ile ayni sira). Bolum bolum dondurur."""
+    hs = dim // n_heads
+    kv_dim = n_kv_heads * hs
+    shapes = [(dim, dim), (kv_dim, dim), (kv_dim, dim), (dim, dim),
+              (hidden_dim, dim), (dim, hidden_dim), (hidden_dim, dim)]   # (out, in)
+    layer = sum(4 * o + o * i // 4 for o, i in shapes)
+    norms = 4 * (2 * n_layers * dim + dim)
+    emb = vocab_size * dim + 4 * vocab_size
+    return dict(header=256, norms=norms, emb=emb, layer=layer, layers=n_layers * layer,
+                wcls=0 if shared else emb,
+                total=256 + norms + emb + n_layers * layer + (0 if shared else emb))
+
+
+def version3_export(model_dir, w, p, path, seq_len):
+    with open(os.path.join(model_dir, "qat_config.json"), encoding="utf-8") as f:
+        qcfg = json.load(f)
+    if qcfg.get("format") != "ternary_b158":
+        raise SystemExit(f"qat_config format={qcfg.get('format')} desteklenmiyor")
+    if p["rope_type"] != "default":
+        raise SystemExit(f"rope_type={p['rope_type']}: C kodu yalnizca varsayilan RoPE'u hesaplar")
+    act = {"none": 0, "int8": 1}[qcfg["act_quant"]]
+    scale_mode = {"row": 0, "tensor": 1}[qcfg["scale"]]
+    sz = v3_sizes(p["dim"], p["hidden_dim"], p["n_layers"], p["n_heads"], p["n_kv_heads"],
+                  p["vocab_size"], p["shared_classifier"])
+    n_zero = n_all = 0
+    with open(path, "wb") as f:
+        f.write(struct.pack("<Ii", LLAMA2C_MAGIC, 3))
+        f.write(header_ints(p, seq_len))
+        f.write(struct.pack("<BBBBB3x", int(p["shared_classifier"]), 1, act, scale_mode, 1))
+        f.write(struct.pack("<fI", 1e-5, sz["layer"]))   # act_eps = train/ternary.py EPS
+        f.write(b"\0" * (EXT_OFFSET - f.tell()))
+        f.write(EXT_MAGIC)
+        f.write(struct.pack("<ff", p["rope_theta"], p["norm_eps"]))
+        f.write(b"\0" * (256 - f.tell()))
+
+        for t in w["attention_norm"]:
+            serialize_fp32(f, t)
+        for t in w["ffn_norm"]:
+            serialize_fp32(f, t)
+        serialize_fp32(f, w["norm"])
+
+        q, s = quantize_rows_int8(w["tok_embeddings"])
+        serialize_int8(f, q)
+        serialize_fp32(f, s)
+
+        for l in range(p["n_layers"]):
+            start = f.tell()
+            for name in V3_MATS:
+                t, s = ternary_split(w[name][l])
+                pk = pack_ternary(t)
+                assert torch.equal(unpack_ternary(pk, t.shape[1]), t)
+                serialize_fp32(f, s)
+                f.write(pk.numpy().tobytes())
+                n_zero += int((t == 0).sum())
+                n_all += t.numel()
+            assert f.tell() - start == sz["layer"]
+        if not p["shared_classifier"]:
+            q, s = quantize_rows_int8(w["output"])
+            serialize_int8(f, q)
+            serialize_fp32(f, s)
+    assert os.path.getsize(path) == sz["total"], "dosya boyutu formulle uyusmuyor"
+    print(f"ternary: {n_all} agirlik, sifir orani {n_zero / n_all:.4f}; act_quant={qcfg['act_quant']} "
+          f"scale={qcfg['scale']}; boyut formulu dogrulandi ({sz['total']} bayt)")
+    return dict(qat_config=qcfg, zero_frac=n_zero / n_all, sizes=sz)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--hf", default="HuggingFaceTB/SmolLM2-135M-Instruct", help="HF model id veya klasor")
-    ap.add_argument("--version", type=int, choices=[0, 2], required=True)
+    ap.add_argument("--version", type=int, choices=[0, 2, 3], required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--max_seq_len", type=int, default=512)
     ap.add_argument("--group_size", type=int, default=64)
@@ -279,14 +429,16 @@ def main():
     model, w, p = load_hf(args.hf)
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     print("config:", {k: v for k, v in p.items()})
-    gs = None
+    gs, extra = None, {}
     if args.version == 0:
         legacy_export(model, w, p, args.out, args.max_seq_len)
-    else:
+    elif args.version == 2:
         gs = version2_export(w, p, args.out, args.max_seq_len, args.group_size)
+    else:
+        extra = version3_export(args.hf, w, p, args.out, args.max_seq_len)
 
     meta = dict(source=args.hf, version=args.version, seq_len=args.max_seq_len, group_size=gs,
-                **p, bytes=os.path.getsize(args.out))
+                **p, bytes=os.path.getsize(args.out), **extra)
     with open(args.out + ".json", "w", encoding="utf-8") as f:
         json.dump(meta, f, indent=2)
     print(f"yazildi: {args.out} ({meta['bytes']} bayt)")
