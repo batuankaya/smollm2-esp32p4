@@ -52,3 +52,9 @@ timestamp,tag,model,test,n,json_valid,schema_valid,exact_match,intent_acc,slot_f
 2026-11-24T14:13:38,qatprobe_P_lr5e-4_row,C:\dl_proje\checkpoints/_qat_probe/P_lr5e-4_row\best,data/commands/test_draft.jsonl,206,1.0000,0.9563,0.4029,0.8786,0.5399,0.5354,0.5445,0.7500,24,fp32,16,64,40.6
 2026-11-24T14:20:59,qatprobe_P_lr1e-3_row,C:\dl_proje\checkpoints/_qat_probe/P_lr1e-3_row\best,data/commands/test_draft.jsonl,206,1.0000,0.9951,0.1068,0.7621,0.1860,0.1776,0.1952,0.5000,24,fp32,16,64,38.4
 2026-11-24T14:28:43,qatprobe_P_lr5e-4_tensor,C:\dl_proje\checkpoints/_qat_probe/P_lr5e-4_tensor\best,data/commands/test_draft.jsonl,206,1.0000,0.9709,0.3058,0.8786,0.4129,0.4080,0.4178,0.6667,24,fp32,16,64,36.2
+2026-11-25T05:27:42,qat_QA_v16k_L30,C:\dl_proje\checkpoints/qat/QA_v16k_L30\best,data/commands/test_draft.jsonl,206,1.0000,1.0000,0.8447,0.9709,0.9003,0.9034,0.8973,1.0000,24,fp32,32,64,11.5
+2026-11-25T05:50:37,qat_QA_v8k_L30,C:\dl_proje\checkpoints/qat/QA_v8k_L30\best,data/commands/test_draft.jsonl,206,1.0000,1.0000,0.8592,0.9612,0.9157,0.9204,0.9110,0.9583,24,fp32,32,64,11.7
+2026-11-25T06:03:33,qat_QA_v16k_L24,C:\dl_proje\checkpoints/qat/QA_v16k_L24\best,data/commands/test_draft.jsonl,206,1.0000,0.9757,0.8544,0.9466,0.9110,0.9110,0.9110,0.9583,24,fp32,32,64,9.5
+2026-11-25T06:22:50,qat_QA_v8k_L24,C:\dl_proje\checkpoints/qat/QA_v8k_L24\best,data/commands/test_draft.jsonl,206,1.0000,0.9951,0.8689,0.9660,0.9107,0.9138,0.9075,0.9167,24,fp32,32,64,9.7
+2026-11-25T06:39:52,qat_QA_v16k_L20,C:\dl_proje\checkpoints/qat/QA_v16k_L20\best,data/commands/test_draft.jsonl,206,1.0000,0.9903,0.8641,0.9660,0.9215,0.9184,0.9247,0.9167,24,fp32,32,64,7.9
+2026-11-25T06:52:34,qat_QA_v8k_L20,C:\dl_proje\checkpoints/qat/QA_v8k_L20\best,data/commands/test_draft.jsonl,206,1.0000,0.9903,0.8544,0.9757,0.9125,0.9141,0.9110,0.9583,24,fp32,32,64,8.2

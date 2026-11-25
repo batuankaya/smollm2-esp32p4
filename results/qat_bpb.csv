@@ -1,0 +1,3 @@
+timestamp,tag,model,dtype,ctx,stride,n_tokens,n_bytes,nll_nats_total,bpb,token_ppl,vocab_size,n_params,seconds
+2026-11-25T09:04:08,qat_QB_v16k_L30,C:\dl_proje\checkpoints/qat/QB_v16k_L30\best,fp32,2048,1024,334717,1292013,1201510.9019,1.341638,36.2207,16384,115640640,34.4
+2026-11-25T10:59:37,qat_QB_v16k_L24,C:\dl_proje\checkpoints/qat/QB_v16k_L24\best,fp32,2048,1024,334717,1292013,1254080.3918,1.400339,42.3805,16384,94400064,28.5
