@@ -53,12 +53,23 @@ if(CONFIG_LLM_MODEL_SOURCE_PARTITION AND NOT CMAKE_BUILD_EARLY_EXPANSION)
         configure_file("${models_dir}/${CONFIG_LLM_GRAMMAR_NAME}" "${CMAKE_CURRENT_BINARY_DIR}/llm_grammar.bin" COPYONLY)
         list(APPEND embed_files "${CMAKE_CURRENT_BINARY_DIR}/llm_grammar.bin")
     endif()
+    # Interaktif mod: cihazda encode icin BPE merge tablosu (test/check_interactive_pc.py uretir)
+    if(CONFIG_LLM_APP_MODE_INTERACTIVE)
+        if(NOT EXISTS "${models_dir}/${CONFIG_LLM_PART_BPE_NAME}")
+            message(FATAL_ERROR "llm_p4: models/${CONFIG_LLM_PART_BPE_NAME} yok. Once: python firmware/llm_p4/test/check_interactive_pc.py")
+        endif()
+        configure_file("${models_dir}/${CONFIG_LLM_PART_BPE_NAME}" "${CMAKE_CURRENT_BINARY_DIR}/llm_bpe.bin" COPYONLY)
+        list(APPEND embed_files "${CMAKE_CURRENT_BINARY_DIR}/llm_bpe.bin")
+    endif()
 endif()
 
-idf_component_register(SRCS "app_main.c" "llm.c" "constrained.c"
+# app_interactive.c icerigi CONFIG_LLM_APP_MODE_INTERACTIVE ile korunur; WiFi bilesenleri
+# (espressif/esp_wifi_remote + esp_hosted) main/idf_component.yml'de yalnizca interaktif modda eklenir.
+idf_component_register(SRCS "app_main.c" "llm.c" "constrained.c" "bpe_encode.c" "assistant.c" "app_interactive.c"
                        INCLUDE_DIRS "."
                        PRIV_REQUIRES esp_timer esp_psram esp_hw_support heap fatfs sdmmc esp_driver_sdmmc
-                                     esp_partition spi_flash
+                                     esp_partition spi_flash json esp_driver_uart esp_driver_usb_serial_jtag vfs
+                                     esp_netif esp_event nvs_flash esp_http_client esp_http_server
                        EMBED_FILES ${embed_files}
                        EMBED_TXTFILES ${embed_txt})
 

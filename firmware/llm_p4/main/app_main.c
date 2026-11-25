@@ -9,6 +9,8 @@
  * "plain" (greedy) ve "grammar" (JSON grameriyle kisitli) uretim; her biri icin
  *   LLM_CASE: <i> <plain|grammar>  ve ardindan asagidaki satirlar.
  *
+ * Interaktif mod (CONFIG_LLM_APP_MODE_INTERACTIVE): bkz. app_interactive.c (konsol/WiFi/HTTP).
+ *
  * Seri cikti bicimi (test/compare_tokens.py bunu okur):
  *   LLM_TOKENS: 1 403 407 ...        <- BOS dahil tum token dizisi
  *   LLM_STATS: tok_per_s=... ...      (+ cores=N ve pozisyon basi sure dagilimi, ms)
@@ -33,10 +35,12 @@
 
 #include "llm.h"
 #include "constrained.h"
+#include "app_interactive.h"
 
 #include <inttypes.h>
 #if CONFIG_LLM_MODEL_SOURCE_PARTITION
 #include "esp_partition.h"
+#include "esp_flash.h"
 #endif
 
 #if CONFIG_LLM_MODEL_SOURCE_SDCARD
@@ -124,37 +128,100 @@ static esp_err_t mount_sdcard(sdmmc_card_t **out_card) {
 }
 #endif
 
+#if CONFIG_LLM_MODEL_SOURCE_PARTITION
+#define MMAP_24BIT_MAX 0x1000000u  // 24-bit flash MMU eslemesinin ust siniri (16 MB)
+
+// LoadOpts.read: bolumden parca parca oku (esp_partition_read 32 MB flash'ta 4 bayt adresleme
+// kullanir; hedef PSRAM olabilir, gerekirse IDF ara tampon kullanir).
+static int part_read(void *ctx, size_t off, void *dst, size_t n) {
+    const esp_partition_t *part = ctx;
+    const size_t chunk = 256 * 1024;
+    size_t done = 0, next_log = 4u << 20;
+    while (done < n) {
+        size_t k = n - done < chunk ? n - done : chunk;
+        esp_err_t e = esp_partition_read(part, off + done, (uint8_t *)dst + done, k);
+        if (e != ESP_OK) {
+            ESP_LOGE(TAG, "esp_partition_read @%u: %s", (unsigned)(off + done), esp_err_to_name(e));
+            return -1;
+        }
+        done += k;
+        if (n > (8u << 20) && done >= next_log) {
+            ESP_LOGI(TAG, "model okunuyor: %u / %u MB", (unsigned)(done >> 20), (unsigned)(n >> 20));
+            next_log += 4u << 20;
+        }
+    }
+    return 0;
+}
+
+// Algilanan flash boyutunu yazar; bolum tablosunun sonu flash'tan buyukse hata.
+static int check_flash_size(void) {
+    uint32_t fsz = 0;
+    if (esp_flash_get_size(NULL, &fsz) != ESP_OK) { ESP_LOGE(TAG, "flash boyutu okunamadi"); return -1; }
+    uint32_t end = 0;
+    esp_partition_iterator_t it = esp_partition_find(ESP_PARTITION_TYPE_ANY, ESP_PARTITION_SUBTYPE_ANY, NULL);
+    for (; it; it = esp_partition_next(it)) {
+        const esp_partition_t *p = esp_partition_get(it);
+        if (p->address + p->size > end) end = p->address + p->size;
+    }
+    esp_partition_iterator_release(it);
+    ESP_LOGI(TAG, "flash: algilanan %" PRIu32 " MB, bolum tablosu sonu 0x%" PRIx32 " (%" PRIu32 " MB)",
+             fsz >> 20, end, end >> 20);
+    if (end > fsz) {
+        ESP_LOGE(TAG, "bolum tablosu (0x%" PRIx32 ") algilanan flash'tan (%" PRIu32 " bayt) buyuk: 32 MB flash bekleniyor",
+                 end, fsz);
+        return -1;
+    }
+    return 0;
+}
+#endif
+
 static int load_model(Transformer *t, Tokenizer *tok) {
     int64_t t0 = esp_timer_get_time();
     int rc;
 #if CONFIG_LLM_MODEL_SOURCE_PARTITION
+    if (check_flash_size() != 0) return -102;
     const esp_partition_t *part = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_ANY,
                                                            CONFIG_LLM_PART_LABEL);
     if (!part) { ESP_LOGE(TAG, "'%s' bolumu yok (partitions.csv)", CONFIG_LLM_PART_LABEL); return -100; }
-    const void *map = NULL;
-    esp_partition_mmap_handle_t mh;
-    // Tum bolumu veri adres alanina esle (MMU, 64 KB sayfa; ESP32-P4'te flash icin 64 MB sanal alan)
-    esp_err_t me = esp_partition_mmap(part, 0, part->size, ESP_PARTITION_MMAP_DATA, &map, &mh);
-    if (me != ESP_OK) { ESP_LOGE(TAG, "esp_partition_mmap: %s", esp_err_to_name(me)); return -101; }
-    ESP_LOGI(TAG, "model bolumu '%s' @0x%" PRIx32 " (%" PRIu32 " bayt) -> %p", part->label, part->address,
-             part->size, map);
-    LoadOpts lo = {
+    ESP_LOGI(TAG, "model bolumu '%s' @0x%" PRIx32 " (%" PRIu32 " bayt)", part->label, part->address, part->size);
 #if CONFIG_LLM_PART_COPY_TO_PSRAM
+    // Model bolumu 0x210000'dan 32 MB'a uzanir; 16 MB ustu 24-bit MMU eslemesiyle (esp_partition_mmap)
+    // okunamaz (IDF: CONFIG_BOOTLOADER_CACHE_32BIT_ADDR_QUAD_FLASH deneysel). Bu yuzden model
+    // esp_partition_read ile (4 bayt adresleme, 32 MB'in tamami) parca parca PSRAM'e okunur.
+    LoadOpts lo = {
         .copy_limit = (size_t)-1,
-        .copy_reserve = (size_t)CONFIG_LLM_PSRAM_RESERVE_KB * 1024,
-#else
-        .copy_limit = 0,
-        .copy_reserve = 0,
+        .copy_reserve = (size_t)CONFIG_LLM_PSRAM_RESERVE_KB * 1024
+#if CONFIG_LLM_APP_MODE_INTERACTIVE
+                        + (size_t)CONFIG_LLM_NET_PSRAM_RESERVE_KB * 1024 // WiFi/esp_hosted/HTTP
 #endif
+        ,
         .seq_len_cap = CONFIG_LLM_SEQ_LEN_CAP,
+        .read = part_read,
+        .read_ctx = (void *)part,
     };
-    rc = build_transformer_ex(t, map, part->size, &lo);
+    rc = build_transformer_ex(t, NULL, part->size, &lo);
     if (rc != 0) {
         ESP_LOGE(TAG, "model yuklenemedi (%d). Model bolumu yazildi mi? idf.py -p COMx model-flash", rc);
+        return rc;
+    }
+#else
+    // Kopyasiz (XIP) yol: yalnizca bolumun 16 MB altinda kalan kismi eslenebilir.
+    if (part->address >= MMAP_24BIT_MAX) { ESP_LOGE(TAG, "model bolumu 16 MB ustunde: mmap yok"); return -101; }
+    size_t map_size = part->size;
+    if (part->address + map_size > MMAP_24BIT_MAX) map_size = MMAP_24BIT_MAX - part->address;
+    const void *map = NULL;
+    esp_partition_mmap_handle_t mh;
+    esp_err_t me = esp_partition_mmap(part, 0, map_size, ESP_PARTITION_MMAP_DATA, &map, &mh);
+    if (me != ESP_OK) { ESP_LOGE(TAG, "esp_partition_mmap: %s", esp_err_to_name(me)); return -101; }
+    LoadOpts lo = { .copy_limit = 0, .copy_reserve = 0, .seq_len_cap = CONFIG_LLM_SEQ_LEN_CAP };
+    rc = build_transformer_ex(t, map, map_size, &lo);
+    if (rc != 0) {
+        ESP_LOGE(TAG, "model yuklenemedi (%d). Kopyasiz modda model bolumun ilk %u baytina (16 MB siniri) "
+                 "sigmali; buyuk modeller icin LLM_PART_COPY_TO_PSRAM=y", rc, (unsigned)map_size);
         esp_partition_munmap(mh);
         return rc;
     }
-    if (t->copied_bytes == t->data_size) esp_partition_munmap(mh); // hepsi PSRAM'de: esleme gereksiz
+#endif
     size_t tsize = (size_t)(llm_tok_end - llm_tok_start);
     ESP_LOGI(TAG, "gomulu tokenizer: %s (%u bayt)", CONFIG_LLM_PART_TOKENIZER_NAME, (unsigned)tsize);
     rc = build_tokenizer_from_buffer(tok, llm_tok_start, tsize, t->config.vocab_size);
@@ -178,7 +245,11 @@ static int load_model(Transformer *t, Tokenizer *tok) {
     if (rc != 0) { ESP_LOGE(TAG, "model yuklenemedi (%d)", rc); return rc; }
     rc = build_tokenizer_from_file(tok, CONFIG_LLM_SD_TOKENIZER_PATH, t->config.vocab_size);
 #endif
-    if (rc != 0) { ESP_LOGE(TAG, "tokenizer yuklenemedi (%d)", rc); free_transformer(t); return rc; }
+    if (rc != 0) {
+        ESP_LOGE(TAG, "tokenizer yuklenemedi (%d%s)", rc, rc == -3 || rc == -4 ? ": giris sayisi model vocab'i ile uyusmuyor" : "");
+        free_transformer(t);
+        return rc;
+    }
     int64_t t1 = esp_timer_get_time();
     const Config *c = &t->config;
     ESP_LOGI(TAG, "model: %s dim=%d hidden=%d layers=%d heads=%d kv_heads=%d vocab=%d seq_len=%d (dosya %d)",
@@ -260,7 +331,8 @@ static void run_core_bench(Transformer *t, Tokenizer *tok, int *prompt, int *gen
 #endif
 
 // Gomulu prompt id dosyasindaki her prompt icin plain (+ grammar) uretim.
-static void run_prompt_suite(Transformer *t, Tokenizer *tok) {
+// (interaktif modda cagrilmaz; derleme yine de kontrol etsin diye kod korunur)
+__attribute__((unused)) static void run_prompt_suite(Transformer *t, Tokenizer *tok) {
     const CGrammar *gp = NULL;
 #if CONFIG_LLM_GRAMMAR
     static CGrammar g;
@@ -338,11 +410,18 @@ static void llm_task(void *arg) {
     static Transformer transformer;
     static Tokenizer tokenizer;
     static Sampler sampler;
+#if CONFIG_LLM_APP_MODE_INTERACTIVE
+    // Ag once: esp_hosted/LWIP dahili RAM'i alir; model kopyasi PSRAM'de ag rezervi birakir.
+    app_interactive_net_start();
+    print_mem("ag baslatildi");
+#endif
     if (load_model(&transformer, &tokenizer) != 0) goto done;
     print_mem("model yuklendi");
 
     if (transformer.format == LLM_FMT_TERNARY) {
-#if CONFIG_LLM_MODEL_SOURCE_PARTITION
+#if CONFIG_LLM_APP_MODE_INTERACTIVE
+        app_interactive_run(&transformer, &tokenizer);
+#elif CONFIG_LLM_MODEL_SOURCE_PARTITION
         run_prompt_suite(&transformer, &tokenizer);
         print_mem("bitti");
 #else
@@ -400,6 +479,7 @@ done:
 }
 
 void app_main(void) {
-    // Ayri gorev: buyuk yigin (encode() sprintf, qsort vb.) ve cekirdek 0'a sabit.
+    // Ayri gorev: buyuk yigin (encode() sprintf, qsort vb.) ve cekirdek 0'a sabit. generate_ids'i
+    // cagiran gorev cekirdek 0'da kalmali: cekirdek 1 iscisi (llm.c par_for) cekirdek 1'e sabit.
     xTaskCreatePinnedToCore(llm_task, "llm", 16 * 1024, NULL, 5, NULL, 0);
 }

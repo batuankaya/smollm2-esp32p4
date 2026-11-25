@@ -1,0 +1,25 @@
+# ---------------------------------------------------------------------------
+# Interaktif asistan modu (ternary uzerine). Ayri derleme klasoru ve sdkconfig:
+#   idf.py -B build_demo -D SDKCONFIG=sdkconfig.demo -D "SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.defaults.ternary;sdkconfig.defaults.demo" build
+# Once: python firmware/llm_p4/test/check_interactive_pc.py (models/bpe_v8k.bin) ve
+#       python firmware/llm_p4/test/check_ternary_pc.py (tokenizer/gramer).
+# WiFi/sunucu: idf.py -B build_demo -D SDKCONFIG=sdkconfig.demo menuconfig
+#   > LLM (llama2.c) ayarlari > Interaktif mod ayarlari (SSID bos = yalnizca konsol)
+# ---------------------------------------------------------------------------
+CONFIG_LLM_APP_MODE_INTERACTIVE=y
+CONFIG_LLM_PART_BPE_NAME="bpe_v8k.bin"
+CONFIG_LLM_WIFI_SSID=""
+CONFIG_LLM_WIFI_PASSWORD=""
+CONFIG_LLM_SERVER_URL="http://192.168.1.10:8000/api/command"
+CONFIG_LLM_HTTP_TIMEOUT_MS=5000
+CONFIG_LLM_CMD_SERVER=y
+CONFIG_LLM_NET_PSRAM_RESERVE_KB=1024
+
+# --- WiFi: ESP32-C6 yardimci islemci, SDIO uzerinden esp_hosted (esp_wifi_remote) ---
+# Waveshare ESP32-P4-WIFI6'nin C6 baglantisi ESP32-P4-Function-EV-Board ile ayni varsayilir
+# (esp_hosted varsayilanlari: SDIO slot 1, 4 bit, 40 MHz, CLK 18 CMD 19 D0-D3 14-17, C6 reset
+# GPIO 54). Kart gunu acilistaki esp_hosted log'u ile dogrulanacak (sema PDF'te kontrol).
+CONFIG_ESP_HOSTED_P4_DEV_BOARD_FUNC_BOARD=y
+CONFIG_ESP_HOSTED_CP_TARGET_ESP32C6=y
+CONFIG_ESP_HOSTED_SDIO_SLOT_1=y
+CONFIG_ESP_HOSTED_HOST_SDIO_BUS_WIDTH_4=y

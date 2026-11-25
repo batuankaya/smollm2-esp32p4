@@ -8,6 +8,8 @@
  *   -c: PSRAM kopya siniri (bayt). Verilmezse model tamponu dogrudan kullanilir (ESP'deki
  *       flash-mmap yolu); verilirse katman sinirinda kismi kopya (hibrit) yolu test edilir.
  *   -S: seq_len ust siniri (ESP'deki CONFIG_LLM_SEQ_LEN_CAP).
+ *   -R 1: okuyucu yolu (ESP'deki esp_partition_read -> tam PSRAM kopyasi): model tampona
+ *       isaretciyle degil LoadOpts.read geri cagirmasiyla (64 KB parcalar) okunur.
  *   -l: her uretim adiminin (maske ONCESI) logit'leri; runt.exe -l ile ayni bicim.
  *   -T: cekirdek sayisi (1..LLM_CORES; varsayilan derlemedeki LLM_CORES). -DLLM_CORES=2 ile
  *       derlenirse ikinci "cekirdek" bir pthread'dir (ESP'deki cekirdek 1 iscisinin karsiligi);
@@ -34,6 +36,19 @@ static void *read_file(const char *path, size_t *size) {
     return b;
 }
 
+// ESP'deki part_read'in karsiligi: kaynaktan parca parca kopya
+typedef struct { const unsigned char *buf; size_t size; } MemSrc;
+static int mem_read(void *ctx, size_t off, void *dst, size_t n) {
+    const MemSrc *m = ctx;
+    if (off > m->size || n > m->size - off) return -1;
+    for (size_t done = 0; done < n;) {
+        size_t k = n - done < 65536 ? n - done : 65536;
+        memcpy((unsigned char *)dst + done, m->buf + off + done, k);
+        done += k;
+    }
+    return 0;
+}
+
 static int parse_ids(const char *s, int *ids, int max_ids) {
     int n = 0;
     while (*s) {
@@ -54,7 +69,7 @@ int main(int argc, char **argv) {
 #endif
     if (argc < 2) { fprintf(stderr, "kullanim: bkz. dosya basi\n"); return 1; }
     const char *model_path = argv[1], *tok_path = NULL, *ids_str = NULL, *gpath = NULL, *lpath = NULL;
-    int steps = 64, stop_eos = 0, eos_id = 2, seq_cap = 0, ncores = llm_cores_max();
+    int steps = 64, stop_eos = 0, eos_id = 2, seq_cap = 0, ncores = llm_cores_max(), use_read = 0;
     long long copy_bytes = -1;
     for (int i = 2; i < argc; i++) {
         if (!strcmp(argv[i], "-s")) { stop_eos = 1; continue; }
@@ -69,6 +84,7 @@ int main(int argc, char **argv) {
         else if (c == 'c') copy_bytes = atoll(v);
         else if (c == 'S') seq_cap = atoi(v);
         else if (c == 'T') ncores = atoi(v);
+        else if (c == 'R') use_read = atoi(v);
         else { fprintf(stderr, "bilinmeyen secenek %s\n", argv[i - 1]); return 1; }
     }
     if (!tok_path || !ids_str) { fprintf(stderr, "-z ve -i gerekli\n"); return 1; }
@@ -77,8 +93,10 @@ int main(int argc, char **argv) {
     void *mbuf = read_file(model_path, &msize);
     void *tbuf = read_file(tok_path, &tsize);
     Transformer t;
-    LoadOpts o = { copy_bytes < 0 ? 0 : (size_t)copy_bytes, 0, seq_cap };
-    int rc = build_transformer_ex(&t, mbuf, msize, &o);
+    LoadOpts o = { copy_bytes < 0 ? 0 : (size_t)copy_bytes, 0, seq_cap, NULL, NULL };
+    MemSrc ms = { mbuf, msize };
+    if (use_read) { o.copy_limit = (size_t)-1; o.read = mem_read; o.read_ctx = &ms; }
+    int rc = build_transformer_ex(&t, use_read ? NULL : mbuf, msize, &o);
     if (rc) { fprintf(stderr, "model yuklenemedi (%d)\n", rc); return 2; }
     if (t.format != LLM_FMT_TERNARY) { fprintf(stderr, "v3 ternary model bekleniyor\n"); return 2; }
     llm_set_cores(ncores);

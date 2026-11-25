@@ -3,6 +3,8 @@ build/
 build_*/
 sdkconfig.ternary
 sdkconfig.ternary.old
+sdkconfig.demo
+sdkconfig.demo.old
 sdkconfig
 sdkconfig.old
 managed_components/

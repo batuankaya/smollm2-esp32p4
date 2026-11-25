@@ -12,9 +12,13 @@ Not: IDF'in kendi PSRAM kullanimi (birkac KB) ve heap parcalanmasi dahil degil; 
 (CONFIG_LLM_PSRAM_RESERVE_KB) bunun icin birakilir. Gercek degerler kartta acilista
 "bos bellek" satirlarinda yazilir.
 
-Satirlar: her seq_len icin bir satir (dosyadaki seq_len, firmware ust siniri ve birkac
-ara deger). copied_bytes: llm.c'nin secegi PSRAM kopyasi (hepsi ya da katman sinirinda on ek);
-flash_read_per_token: her token'da flash'tan (mmap) okunacak bayt.
+Satirlar: her yapilandirma (ternary = test seti, demo = interaktif + WiFi) ve her seq_len icin
+bir satir (dosyadaki seq_len, firmware ust siniri ve birkac ara deger).
+Yukleme yolu (app_main.c): model esp_partition_read ile PSRAM'e TAMAMEN okunur; 32 MB flash'ta
+model bolumu 16 MB'i astigi icin 24-bit MMU eslemesi (mmap) kullanilmaz, kismi kopya da yok:
+PSRAM'e sigmazsa yukleme hata verir (load_ok=False). demo'da model kopyasi ek olarak
+CONFIG_LLM_NET_PSRAM_RESERVE_KB (WiFi/esp_hosted/LWIP/HTTP icin TASARIM rezervi; olcum degil,
+kartta acilistaki "bos bellek" satirlariyla dogrulanacak) kadar PSRAM'i bos birakir.
 
 Kullanim: python firmware/llm_p4/test/esp_mem_budget.py [--bin ...] [--app_bin build_t/llm_p4.bin]
 """
@@ -92,14 +96,66 @@ def tokenizer_heap(path, V):
     return V * PTR + V * 4 + V * 4 + size + V
 
 
+def budget_rows(args, h, cfg, cname, build_dir, parts, flash, table_end, m_off, m_size, file_bytes, d, max_prompt,
+                stamp):
+    dim, hid, L, V, hs, kv_dim, maxd = d["dim"], d["hid"], d["L"], d["V"], d["hs"], d["kv_dim"], d["maxd"]
+    norms, emb, layers, tmac, tok_heap, gram, psram = (d["norms"], d["emb"], d["layers"], d["tmac"], d["tok_heap"],
+                                                       d["gram"], d["psram"])
+    cap = int(cfg.get("CONFIG_LLM_SEQ_LEN_CAP", 0))
+    llm_res = int(cfg.get("CONFIG_LLM_PSRAM_RESERVE_KB", 0)) * 1024
+    net_res = int(cfg.get("CONFIG_LLM_NET_PSRAM_RESERVE_KB", 0)) * 1024 \
+        if cfg.get("CONFIG_LLM_APP_MODE_INTERACTIVE") == "y" else 0
+    reserve = llm_res + net_res
+    max_new = int(cfg.get("CONFIG_LLM_MAX_NEW", 0))
+    app_path = os.path.join(FW, build_dir, "llm_p4.bin")
+    app_bin = os.path.getsize(app_path) if os.path.exists(app_path) else ""
+    seqs = [int(x) for x in args.seq.split(",")] if args.seq else sorted({h["seq"], cap or h["seq"], 256, 192, 160, 96})
+    rows = []
+    for seq in seqs:
+        kv = 2 * L * seq * kv_dim * 4
+        # dahili RAM tercihli (llm_alloc_fast) kucuk tamponlar
+        fast = (4 * dim * 4 + 2 * hid * 4 + 2 * kv_dim * 4 + h["nh"] * seq * 4 + V * 4 + maxd
+                + (hs // 2) * 4 + hs * 4 + tmac)
+        # PSRAM: KV once ayrilir, sonra kopya (rezerv kadar bos birakilarak), sonra tokenizer + gramer
+        # firmware: KV once, sonra tam kopya (esp_partition_read); rezerv = LLM + ag
+        free_for_copy = psram - kv - reserve
+        load_ok = free_for_copy >= file_bytes
+        copied = file_bytes if load_ok else 0
+        psram_used = kv + copied + tok_heap + gram
+        rows.append(dict(
+            timestamp=stamp, config=cname, model_bin=os.path.basename(args.bin), dim=dim, hidden_dim=hid, n_layers=L,
+            vocab=V, kv_dim=kv_dim, seq_len=seq, is_fw_cap=seq == cap, file_seq_len=h["seq"],
+            weights_bytes=file_bytes, weights_MiB=f"{file_bytes / MiB:.3f}",
+            emb_int8_bytes=emb, layers_ternary_bytes=layers, norms_bytes=norms,
+            kv_cache_bytes=kv, kv_cache_MiB=f"{kv / MiB:.3f}",
+            runstate_internal_bytes=fast, tmac_table_bytes=tmac,
+            tokenizer_heap_bytes=tok_heap, grammar_table_bytes=gram, psram_reserve_bytes=reserve, llm_reserve_bytes=llm_res, net_reserve_bytes=net_res,
+            psram_bytes=psram, psram_used_bytes=psram_used, psram_used_MiB=f"{psram_used / MiB:.3f}",
+            psram_free_after_load_bytes=psram - psram_used,
+            load_path="esp_partition_read->PSRAM (tam kopya)", load_ok=load_ok,
+            copied_to_psram_bytes=copied, all_weights_in_psram=load_ok,
+            llm_reserve_covers_tok_grammar=llm_res >= tok_heap + gram,
+            flash_bytes=flash, partition_table_end=table_end, table_fits_flash=table_end <= flash,
+            model_partition_offset=m_off, model_partition_end=m_off + m_size,
+            model_end_addr=m_off + file_bytes, model_crosses_16MiB=m_off + file_bytes > 16 * MiB,
+            mmap_24bit_window_bytes=max(0, 16 * MiB - m_off),
+            model_partition_bytes=parts["model"][1], model_fits_partition=file_bytes <= parts["model"][1],
+            app_partition_bytes=parts["factory"][1], app_bin_bytes=app_bin,
+            app_fits_partition=(app_bin <= parts["factory"][1]) if app_bin != "" else "",
+            max_prompt_tokens=max_prompt, max_new=max_new,
+            max_prompt_plus_new_fits=(seq >= max_prompt + max_new - 1) if max_prompt != "" else "",
+        ))
+    return rows
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--bin", default=os.path.join(ROOT, "checkpoints/export/QA_v8k_L24_t2.bin"))
     ap.add_argument("--tokenizer_bin", default=os.path.join(ROOT, "checkpoints/export/vocab8192/tokenizer.bin"))
     ap.add_argument("--grammar_bin", default=os.path.join(ROOT, "checkpoints/constrained/grammar_v2.bin"))
-    ap.add_argument("--defaults", default=os.path.join(FW, "sdkconfig.defaults.ternary"))
+    ap.add_argument("--configs", default="ternary,demo",
+                    help="ternary = defaults+ternary, demo = defaults+ternary+demo")
     ap.add_argument("--partitions", default=os.path.join(FW, "partitions.csv"))
-    ap.add_argument("--app_bin", default=os.path.join(FW, "build_t/llm_p4.bin"))
     ap.add_argument("--psram_mib", type=float, default=32)
     ap.add_argument("--flash_mib", type=float, default=32)
     ap.add_argument("--seq", default="", help="virgulle seq_len listesi (varsayilan: dosya, ust sinir, ara degerler)")
@@ -109,11 +165,10 @@ def main():
     args = ap.parse_args()
 
     h = read_header(args.bin)
-    cfg = read_kconfig(args.defaults)
-    cap = int(cfg.get("CONFIG_LLM_SEQ_LEN_CAP", 0))
-    reserve = int(cfg.get("CONFIG_LLM_PSRAM_RESERVE_KB", 0)) * 1024
-    max_new = int(cfg.get("CONFIG_LLM_MAX_NEW", 0))
     parts = read_partitions(args.partitions)
+    flash = int(args.flash_mib * MiB)
+    table_end = max(o + z for o, z in parts.values())
+    m_off, m_size = parts["model"]
     file_bytes = os.path.getsize(args.bin)
 
     dim, hid, L, V = h["dim"], h["hidden"], h["L"], h["V"]
@@ -135,63 +190,53 @@ def main():
     if os.path.exists(args.prompts):
         lines = [l for l in open(args.prompts, encoding="ascii") if l.strip() and not l.startswith("#")]
         max_prompt = max(len(l.replace(",", " ").split()) for l in lines)
-    app_bin = os.path.getsize(args.app_bin) if os.path.exists(args.app_bin) else ""
 
-    seqs = [int(s) for s in args.seq.split(",")] if args.seq else sorted({h["seq"], cap or h["seq"], 256, 192, 160, 96})
     rows = []
     stamp = datetime.now().isoformat(timespec="seconds")
-    for seq in seqs:
-        kv = 2 * L * seq * kv_dim * 4
-        # dahili RAM tercihli (llm_alloc_fast) kucuk tamponlar
-        fast = (4 * dim * 4 + 2 * hid * 4 + 2 * kv_dim * 4 + h["nh"] * seq * 4 + V * 4 + maxd
-                + (hs // 2) * 4 + hs * 4 + tmac)
-        # PSRAM: KV once ayrilir, sonra kopya (rezerv kadar bos birakilarak), sonra tokenizer + gramer
-        free_for_copy = psram - kv - reserve
-        if free_for_copy >= file_bytes:
-            copied = file_bytes
-        else:
-            copied = 0
-            for k in range(L, -1, -1):
-                b = layers_off + k * h["layer_bytes"]
-                if b <= free_for_copy:
-                    copied = b
-                    break
-        psram_used = kv + copied + tok_heap + gram
-        rows.append(dict(
-            timestamp=stamp, model_bin=os.path.basename(args.bin), dim=dim, hidden_dim=hid, n_layers=L,
-            vocab=V, kv_dim=kv_dim, seq_len=seq, is_fw_cap=seq == cap, file_seq_len=h["seq"],
-            weights_bytes=file_bytes, weights_MiB=f"{file_bytes / MiB:.3f}",
-            emb_int8_bytes=emb, layers_ternary_bytes=layers, norms_bytes=norms,
-            kv_cache_bytes=kv, kv_cache_MiB=f"{kv / MiB:.3f}",
-            runstate_internal_bytes=fast, tmac_table_bytes=tmac,
-            tokenizer_heap_bytes=tok_heap, grammar_table_bytes=gram, psram_reserve_bytes=reserve,
-            psram_bytes=psram, psram_used_bytes=psram_used, psram_used_MiB=f"{psram_used / MiB:.3f}",
-            psram_free_after_load_bytes=psram - psram_used,
-            copied_to_psram_bytes=copied, all_weights_in_psram=copied == file_bytes,
-            flash_read_per_token_bytes=file_bytes - copied,
-            reserve_covers_tok_grammar=reserve >= tok_heap + gram,
-            model_partition_bytes=parts["model"][1], model_fits_partition=file_bytes <= parts["model"][1],
-            app_partition_bytes=parts["factory"][1], app_bin_bytes=app_bin,
-            max_prompt_tokens=max_prompt, max_new=max_new,
-            max_prompt_plus_new_fits=(seq >= max_prompt + max_new - 1) if max_prompt != "" else "",
-        ))
+    files = {"ternary": ["sdkconfig.defaults", "sdkconfig.defaults.ternary"],
+             "demo": ["sdkconfig.defaults", "sdkconfig.defaults.ternary", "sdkconfig.defaults.demo"]}
+    builds = {"ternary": "build_t", "demo": "build_demo"}
+    for cname in args.configs.split(","):
+        cfg = {}
+        for fn in files[cname]:
+            cfg.update(read_kconfig(os.path.join(FW, fn)))
+        rows += budget_rows(args, h, cfg, cname, builds[cname], parts, flash, table_end, m_off, m_size, file_bytes,
+                            dict(dim=dim, hid=hid, L=L, V=V, hs=hs, kv_dim=kv_dim, maxd=maxd, norms=norms, emb=emb,
+                                 layers=layers, tmac=tmac, tok_heap=tok_heap, gram=gram, psram=psram),
+                            max_prompt, stamp)
     os.makedirs(os.path.dirname(args.out), exist_ok=True)
-    new = not os.path.exists(args.out)
-    with open(args.out, "a", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
-        if new:
+    fields = list(rows[0].keys())
+    old_rows, old_fields = [], []
+    if os.path.exists(args.out):
+        with open(args.out, newline="", encoding="utf-8") as f:
+            r = csv.DictReader(f)
+            old_fields, old_rows = list(r.fieldnames or []), list(r)
+    if old_fields and old_fields != fields:
+        # sutunlar degisti (eski surum satirlari): birlesik baslikla yeniden yaz, eski satirlar korunur
+        union = old_fields + [k for k in fields if k not in old_fields]
+        with open(args.out, "w", newline="", encoding="utf-8") as f:
+            w = csv.DictWriter(f, fieldnames=union, restval="")
             w.writeheader()
-        w.writerows(rows)
+            w.writerows(old_rows + rows)
+    else:
+        with open(args.out, "a", newline="", encoding="utf-8") as f:
+            w = csv.DictWriter(f, fieldnames=fields)
+            if not old_fields:
+                w.writeheader()
+            w.writerows(rows)
     print(f"model {os.path.basename(args.bin)}: {file_bytes / MiB:.2f} MiB (emb {emb / MiB:.2f}, katmanlar "
           f"{layers / MiB:.2f}, norm {norms / 1024:.1f} KiB); bolum {parts['model'][1] / MiB:.2f} MiB; "
-          f"app bin {app_bin} / bolum {parts['factory'][1]}")
+          f"bolum tablosu sonu 0x{table_end:X} / flash {flash / MiB:.0f} MiB; model sonu 0x{m_off + file_bytes:X} "
+          f"(16 MiB {'ustu: mmap yok, esp_partition_read' if m_off + file_bytes > 16 * MiB else 'alti'})")
     print(f"dahili RAM (tercih): TMAC tablosu {tmac / 1024:.0f} KiB; tokenizer {tok_heap / 1024:.0f} KiB, "
-          f"gramer {gram / 1024:.0f} KiB (PSRAM, rezerv {reserve / 1024:.0f} KiB)")
-    print(f"{'seq':>5} {'KV MiB':>7} {'PSRAM kul. MiB':>14} {'kopya MiB':>9} {'flash/token MiB':>15} hepsi PSRAM'de")
+          f"gramer {gram / 1024:.0f} KiB (PSRAM)")
+    print(f"{'config':8s} {'seq':>5} {'KV MiB':>7} {'rezerv KiB':>10} {'PSRAM kul. MiB':>14} {'bos KiB':>8} "
+          f"yukleme  app bin")
     for r in rows:
-        print(f"{r['seq_len']:>5} {r['kv_cache_MiB']:>7} {r['psram_used_MiB']:>14} "
-              f"{r['copied_to_psram_bytes'] / MiB:>9.2f} {r['flash_read_per_token_bytes'] / MiB:>15.2f} "
-              f"{r['all_weights_in_psram']}{'  <- firmware ust siniri' if r['is_fw_cap'] else ''}")
+        print(f"{r['config']:8s} {r['seq_len']:>5} {r['kv_cache_MiB']:>7} {r['psram_reserve_bytes'] // 1024:>10} "
+              f"{r['psram_used_MiB']:>14} {r['psram_free_after_load_bytes'] // 1024:>8} "
+              f"{'OK  ' if r['load_ok'] else 'HATA'}     {r['app_bin_bytes']}"
+              f"{'  <- firmware ust siniri' if r['is_fw_cap'] else ''}")
     print(f"yazildi: {args.out}")
 
 

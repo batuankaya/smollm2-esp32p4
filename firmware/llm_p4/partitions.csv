@@ -6,6 +6,7 @@ phy_init,   data, phy,     0xf000,   0x1000,
 # prompt id'leri (~0.3 MB) bunun icinde.
 factory,    app,  factory, 0x10000,  2M,
 # Model bolumu (0x210000, ~29.9 MiB): ternary v3 model buraya ham olarak yazilir
-# (idf.py -p COMx model-flash) ve esp_partition_mmap ile okunur. 64 KB hizali (MMU sayfasi).
+# (idf.py -p COMx model-flash) ve esp_partition_read ile PSRAM'e okunur (16 MB ustu
+# mmap ile eslenemez). 64 KB hizali.
 # Hat A 8k x 24 (25.4 MiB) ve 16k x 20/24 dosyalari sigar.
 model,      data, 0x40,    0x210000, 0x1DF0000,

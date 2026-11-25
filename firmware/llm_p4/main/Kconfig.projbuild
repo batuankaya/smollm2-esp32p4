@@ -8,7 +8,8 @@ menu "LLM (llama2.c) ayarlari"
             (EMBED_FILES). Kart/SD olmadan ilk test icin.
             SDCARD: dosyalar microSD karttan (FATFS + SDMMC) okunur. Buyuk modeller icin.
             PARTITION: model flash'taki "model" veri bolumunden esp_partition_mmap ile
-            okunur (ternary v3 hedefi); tokenizer, gramer ve prompt id'leri imaja gomulur.
+            ya da esp_partition_read ile PSRAM'e okunur (ternary v3 hedefi); tokenizer, gramer
+            ve prompt id'leri imaja gomulur.
             Model bolumu ayri yazilir: idf.py -p COMx model-flash.
 
         config LLM_MODEL_SOURCE_EMBEDDED
@@ -57,9 +58,11 @@ menu "LLM (llama2.c) ayarlari"
             bool "Agirliklari sigdigi kadar PSRAM'e kopyala"
             default y
             help
-                y: model PSRAM'e sigarsa tamamen kopyalanir; sigmazsa katman sinirinda
-                biten en uzun on ek kopyalanir, kalan katmanlar flash'tan (mmap) okunur.
-                n: tum agirliklar flash'tan (XIP/MMU) okunur (yavas, ama PSRAM bos kalir).
+                y: model esp_partition_read ile PSRAM'e TAMAMEN okunur (32 MB flash'ta bolum
+                16 MB'i asar; 16 MB ustu 24-bit MMU ile eslenemez). Sigmazsa yukleme hata verir
+                (kismi kopya + flash'tan okuma yok); seq_len ust sinirini/rezervi kucultun.
+                n: agirliklar flash'tan (XIP/MMU) okunur; yalnizca bolumun 16 MB altindaki
+                kismi eslenir, model oraya sigmazsa hata (yavas, PSRAM bos kalir).
 
         config LLM_PSRAM_RESERVE_KB
             int "Kopyadan sonra PSRAM'de bos birakilacak alan (KB)"
@@ -77,6 +80,63 @@ menu "LLM (llama2.c) ayarlari"
         config LLM_EOS_ID
             int "EOS token id (<|im_end|>)"
             default 2
+    endmenu
+
+    choice LLM_APP_MODE
+        prompt "Uygulama modu"
+        depends on LLM_MODEL_SOURCE_PARTITION
+        default LLM_APP_MODE_TEST_SUITE
+        help
+            TEST_SUITE: gomulu prompt id'leri icin plain + grammar uretim, LLM_CASE/LLM_TOKENS/
+            LLM_STATS satirlari (idf.ps1 compare, test/expected_ternary.txt). Varsayilan.
+            INTERACTIVE: seri konsoldan (ve istege bagli HTTP POST /cmd'den) cumle al, cihazda
+            token'a cevir, JSON grameriyle greedy uret, "JSON:" / "STATS:" yaz, WiFi varsa
+            sunucuya HTTP POST ile gonder. Ayarlar: sdkconfig.defaults.demo.
+
+        config LLM_APP_MODE_TEST_SUITE
+            bool "Test seti (PC karsilastirmasi)"
+        config LLM_APP_MODE_INTERACTIVE
+            bool "Interaktif asistan (konsol + WiFi/HTTP)"
+            depends on LLM_GRAMMAR
+    endchoice
+
+    menu "Interaktif mod ayarlari"
+        depends on LLM_APP_MODE_INTERACTIVE
+
+        config LLM_PART_BPE_NAME
+            string "Gomulecek BPE merge tablosu (models/ altinda)"
+            default "bpe_v8k.bin"
+            help
+                export/export_bpe_merges.py ciktisi; test/check_interactive_pc.py models/ altina yazar.
+                Modelin tokenizer'i ile ayni vocab olmali.
+
+        config LLM_WIFI_SSID
+            string "WiFi SSID (bos: WiFi yok, yalnizca konsol)"
+            default ""
+
+        config LLM_WIFI_PASSWORD
+            string "WiFi sifresi"
+            default ""
+
+        config LLM_SERVER_URL
+            string "Sunucu adresi (HTTP POST)"
+            default "http://192.168.1.10:8000/api/command"
+
+        config LLM_HTTP_TIMEOUT_MS
+            int "HTTP istek zaman asimi (ms)"
+            default 5000
+
+        config LLM_CMD_SERVER
+            bool "Cihazda HTTP POST /cmd ucu (port 80): govde = cumle, yanit = istek govdesi + reply"
+            default y
+
+        config LLM_NET_PSRAM_RESERVE_KB
+            int "WiFi/esp_hosted/HTTP icin PSRAM'de ek bos alan (KB)"
+            default 1024
+            help
+                Model kopyasi bu kadar PSRAM'i (LLM_PSRAM_RESERVE_KB'ye ek olarak) bos birakir.
+                Bkz. test/esp_mem_budget.py (net_reserve sutunlari). Gercek bos bellek acilista
+                "bos bellek" satirlarinda yazilir.
     endmenu
 
     config LLM_SEQ_LEN_CAP
@@ -112,7 +172,7 @@ menu "LLM (llama2.c) ayarlari"
 
     config LLM_CORE_BENCH
         bool "Basta ilk prompt'la 1 ve 2 cekirdek hiz karsilastirmasi (LLM_BENCH satirlari)"
-        depends on LLM_CORES = 2 && LLM_MODEL_SOURCE_PARTITION
+        depends on LLM_CORES = 2 && LLM_MODEL_SOURCE_PARTITION && LLM_APP_MODE_TEST_SUITE
         default y
         help
             Prompt setinden once ilk prompt 1 cekirdek ve 2 cekirdekle (gramersiz, EOS'ta

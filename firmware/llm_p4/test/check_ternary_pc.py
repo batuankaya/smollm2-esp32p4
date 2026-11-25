@@ -8,8 +8,9 @@
    firmware kodu ayni argumanlarla calistirilir:
      plain   : -n N (EOS'ta durmadan), -l ile maske oncesi logit'ler
      grammar : -n N -s -e <im_end> -g grammar.bin  (GRAMMAR_ALLOWED / GRAMMAR_HASH dahil)
-   Varyantlar: tmac (tampon dogrudan = ESP flash-mmap yolu), tmac_hybrid (seq_len ust
-   siniri + katman sinirinda kismi PSRAM kopyasi), lut4. stdout BAYT BAYT ve logit
+   Varyantlar: tmac (tampon dogrudan = kopyasiz yol), tmac_hybrid (seq_len ust siniri +
+   katman sinirinda kismi kopya), lut4, 2 cekirdek varyantlari ve tmac_read_2c (ESP'nin
+   gercek yolu: LoadOpts.read ile tam PSRAM kopyasi, seq 128, 2 cekirdek). stdout BAYT BAYT ve logit
    dosyalari BAYT BAYT karsilastirilir -> results/esp_ternary_pc_check.csv
 3) Kart icin: models/ altina tokenizer, gramer ve prompt id dosyasini kopyalar (firmware
    bunlari imaja gomer) ve test/expected_ternary.txt'yi yazar (kartin her prompt icin
@@ -143,7 +144,9 @@ def main():
                 ("tmac_2c", hosts["tmac_2c"], []),
                 ("tmac_hybrid_2c", hosts["tmac_2c"], ["-c", str(hybrid_copy), "-S", str(args.seq_cap)]),
                 ("lut4_2c", hosts["lut4_2c"], []),
-                ("tmac_2c_seq", hosts["tmac_2c_seq"], [])]
+                ("tmac_2c_seq", hosts["tmac_2c_seq"], []),
+                # ESP'nin gercek yolu: esp_partition_read ile tam PSRAM kopyasi (okuyucu geri cagirmasi)
+                ("tmac_read_2c", hosts["tmac_2c"], ["-R", "1", "-S", str(args.seq_cap)])]
 
     rows, expected_cases = [], []
     stamp = datetime.now().isoformat(timespec="seconds")

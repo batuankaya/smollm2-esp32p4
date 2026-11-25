@@ -1,0 +1,15 @@
+## IDF Component Manager: yalnizca interaktif modda (LLM_APP_MODE_INTERACTIVE) WiFi.
+## ESP32-P4'te radyo yok; WiFi karttaki ESP32-C6'dan SDIO uzerinden gelir (esp_hosted),
+## esp_wifi_remote standart esp_wifi API'sini saglar. Test seti derlemesi bunlari indirmez/derlemez.
+dependencies:
+  idf: ">=5.5"
+  espressif/esp_wifi_remote:
+    version: "~1.6.5"     # 2026-11-25'te cozulen surum; tekrarlanabilir derleme icin sabit
+    rules:
+      - if: "target == esp32p4"
+      - if: "$CONFIG{LLM_APP_MODE_INTERACTIVE} == True"
+  espressif/esp_hosted:
+    version: "~3.1.0"     # C6 slave firmware'i bununla uyumlu olmali (bkz. CLAUDE.md / rapor)
+    rules:
+      - if: "target == esp32p4"
+      - if: "$CONFIG{LLM_APP_MODE_INTERACTIVE} == True"

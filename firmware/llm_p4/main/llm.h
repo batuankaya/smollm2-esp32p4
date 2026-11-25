@@ -119,6 +119,12 @@ typedef struct {
     size_t copy_limit;    // PSRAM'e en fazla bu kadar bayt kopyala (0: hic, SIZE_MAX: hepsi)
     size_t copy_reserve;  // >0: kopya sonrasi buyuk-bellekte (PSRAM) en az bu kadar bos kalsin
     int seq_len_cap;      // >0: seq_len = min(dosya, cap) -> KV cache kuculur
+    // Istege bagli okuyucu (yalnizca ternary): verilirse model 'data' isaretcisinden degil
+    // read(read_ctx, ofset, hedef, n) ile okunur ve TAMAMI PSRAM'e kopyalanmak zorundadir
+    // (kismi kopya kalan katmanlari kaynaktan isaretciyle okur; okuyucu modunda bu yok -> hata).
+    // ESP: esp_partition_read (32 MB flash'ta 16 MB ustu mmap ile eslenemez). data NULL olabilir.
+    int (*read)(void *read_ctx, size_t off, void *dst, size_t n); // 0 = basarili
+    void *read_ctx;
 } LoadOpts;
 
 // ---------------------------------------------------------------------------

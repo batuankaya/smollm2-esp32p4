@@ -211,6 +211,24 @@ static int build_fp32(Transformer *t, const void *data, size_t size, const LoadO
 int build_transformer_ex(Transformer *t, const void *data, size_t size, const LoadOpts *o) {
     memset(t, 0, sizeof(*t));
     if (size < sizeof(Config)) { fprintf(stderr, "model dosyasi cok kisa\n"); return -1; }
+    if (o->read) {
+        // okuyucu modu: yalnizca 256 baytlik baslik yerel tampona; agirliklar build_ternary'de
+        static unsigned char hdr[256];
+        if (size < sizeof(hdr) || o->read(o->read_ctx, 0, hdr, sizeof(hdr)) != 0) {
+            fprintf(stderr, "model basligi okunamadi\n");
+            return -1;
+        }
+        uint32_t mg;
+        int ver;
+        memcpy(&mg, hdr, 4);
+        memcpy(&ver, hdr + 4, 4);
+        if (mg == 0xffffffffu) { fprintf(stderr, "model alani bos (0xFF): model yuklenmemis\n"); return -7; }
+        if (mg != 0x616b3432u || ver != 3) {
+            fprintf(stderr, "okuyucu modu yalnizca v3 ternary destekler (magic %08x, surum %d)\n", (unsigned)mg, ver);
+            return -6;
+        }
+        return build_ternary(t, hdr, size, o);
+    }
     uint32_t magic;
     memcpy(&magic, data, 4);
     if (magic == 0x616b3432u) { // "ak42": export_llama2c.py --version 1/2/3 basligi
@@ -225,7 +243,7 @@ int build_transformer_ex(Transformer *t, const void *data, size_t size, const Lo
 }
 
 int build_transformer_from_buffer(Transformer *t, const void *data, size_t size, int copy) {
-    LoadOpts o = { copy ? (size_t)-1 : 0, 0, 0 };
+    LoadOpts o = { copy ? (size_t)-1 : 0, 0, 0, NULL, NULL };
     return build_transformer_ex(t, data, size, &o);
 }
 
@@ -484,10 +502,13 @@ static int build_ternary(Transformer *t, const unsigned char *h, size_t size, co
     if (memcmp(h + 64, "smx1", 4)) { fprintf(stderr, "v3 header uzantisi (smx1) yok\n"); return -3; }
     memcpy(&t->rope_theta, h + 68, 4);
     memcpy(&t->norm_eps, h + 72, 4);
+    // Ust sinirlar: bozuk/yanlis bir baslik 32-bit size_t hesaplarini tasirmasin (asagidaki
+    // boyutlar ayrica uint64_t ile hesaplanip dosya/tampon boyutuyla karsilastirilir).
     if (p->dim <= 0 || p->n_heads <= 0 || p->n_kv_heads <= 0 || p->n_layers <= 0 || p->seq_len <= 0
-        || p->hidden_dim <= 0 || p->vocab_size <= 0 || p->dim % p->n_heads || p->n_heads % p->n_kv_heads
-        || p->dim % 16 || p->hidden_dim % 16) {
-        fprintf(stderr, "gecersiz v3 basligi (dim/hidden_dim 16'nin kati olmali)\n");
+        || p->hidden_dim <= 0 || p->vocab_size <= 0 || p->dim > 16384 || p->hidden_dim > 65536
+        || p->n_layers > 256 || p->n_heads > p->dim || p->vocab_size > 262144 || p->seq_len > 131072
+        || p->dim % p->n_heads || p->n_heads % p->n_kv_heads || p->dim % 16 || p->hidden_dim % 16) {
+        fprintf(stderr, "gecersiz v3 basligi (sinir disi boyut ya da dim/hidden_dim 16'nin kati degil)\n");
         return -3;
     }
     int head_size = p->dim / p->n_heads, kv_dim = p->n_kv_heads * head_size;
@@ -495,25 +516,30 @@ static int build_ternary(Transformer *t, const unsigned char *h, size_t size, co
     /* (out, in) sekilleri: dosyadaki sira wq wk wv wo w1 w2 w3 */
     int shp[7][2] = {{p->dim, p->dim}, {kv_dim, p->dim}, {kv_dim, p->dim}, {p->dim, p->dim},
                      {p->hidden_dim, p->dim}, {p->dim, p->hidden_dim}, {p->hidden_dim, p->dim}};
-    size_t lb = 0;
-    for (int m = 0; m < 7; m++) lb += (size_t)shp[m][0] * 4 + (size_t)shp[m][0] * (shp[m][1] / 4);
-    if (lb != layer_bytes) { fprintf(stderr, "layer_bytes uyusmuyor (%u != %u)\n", (unsigned)layer_bytes, (unsigned)lb); return -3; }
+    // Tum boyut/ofset hesaplari uint64_t: 32-bit size_t'de tasma olmasin; sonra size ile sinanir.
+    uint64_t lb64 = 0;
+    for (int m = 0; m < 7; m++) lb64 += (uint64_t)shp[m][0] * 4 + (uint64_t)shp[m][0] * (uint64_t)(shp[m][1] / 4);
+    if (lb64 != layer_bytes) {
+        fprintf(stderr, "layer_bytes uyusmuyor (%u != %llu)\n", (unsigned)layer_bytes, (unsigned long long)lb64);
+        return -3;
+    }
 
     // dosya ofsetleri (TERNARY_FORMAT)
-    size_t off = 256;
-    size_t off_att = off;  off += (size_t)L * p->dim * 4;
-    size_t off_ffn = off;  off += (size_t)L * p->dim * 4;
-    size_t off_fin = off;  off += (size_t)p->dim * 4;
-    size_t off_eq = off;   off += (size_t)p->vocab_size * p->dim;
-    size_t off_es = off;   off += (size_t)p->vocab_size * 4;
-    size_t off_layers = off; off += (size_t)L * lb;
-    size_t off_cq = 0, off_cs = 0;
-    if (!shared) { off_cq = off; off += (size_t)p->vocab_size * p->dim; off_cs = off; off += (size_t)p->vocab_size * 4; }
-    size_t need = off;
-    if (need > size) {
-        fprintf(stderr, "model eksik: %u bayt gerekli, %u var\n", (unsigned)need, (unsigned)size);
+    uint64_t off = 256;
+    uint64_t off_att = off;  off += (uint64_t)L * p->dim * 4;
+    uint64_t off_ffn = off;  off += (uint64_t)L * p->dim * 4;
+    uint64_t off_fin = off;  off += (uint64_t)p->dim * 4;
+    uint64_t off_eq = off;   off += (uint64_t)p->vocab_size * p->dim;
+    uint64_t off_es = off;   off += (uint64_t)p->vocab_size * 4;
+    uint64_t off_layers = off; off += (uint64_t)L * lb64;
+    uint64_t off_cq = 0, off_cs = 0;
+    if (!shared) { off_cq = off; off += (uint64_t)p->vocab_size * p->dim; off_cs = off; off += (uint64_t)p->vocab_size * 4; }
+    if (off > (uint64_t)size) {
+        fprintf(stderr, "model eksik: %llu bayt gerekli, %llu var\n", (unsigned long long)off, (unsigned long long)size);
         return -4;
     }
+    // buradan sonra her deger <= size, yani size_t'ye sigar
+    size_t need = (size_t)off, lb = (size_t)lb64;
     t->data_size = need;
     t->layers_off = off_layers;
     t->layer_bytes = lb;
@@ -537,11 +563,29 @@ static int build_ternary(Transformer *t, const unsigned char *h, size_t size, co
             size_t b = off_layers + (size_t)k * lb;
             if (b <= limit) { n_copy = b; break; }
         }
+    if (o->read && n_copy != need) {
+        fprintf(stderr, "model PSRAM'e tam sigmiyor (%u / %u bayt yer): okuyucu modunda kismi kopya yok "
+                "(kalan katmanlar flash mmap ister; 16 MB ustu eslenemez). seq_len ya da rezervi kucultun\n",
+                (unsigned)limit, (unsigned)need);
+        free_transformer(t);
+        return -9;
+    }
     unsigned char *cp = NULL;
     if (n_copy) {
         cp = llm_alloc_large(n_copy);
+        if (!cp && o->read) {
+            fprintf(stderr, "%u bayt PSRAM ayrilamadi\n", (unsigned)n_copy);
+            free_transformer(t);
+            return -9;
+        }
         if (!cp) { fprintf(stderr, "uyari: %u bayt kopya ayrilamadi, kaynaktan okunacak\n", (unsigned)n_copy); n_copy = 0; }
-        else { memcpy(cp, h, n_copy); t->owned_data = cp; }
+        else if (o->read) {
+            t->owned_data = cp;
+            if (o->read(o->read_ctx, 0, cp, n_copy) != 0) { fprintf(stderr, "model okunamadi\n"); free_transformer(t); return -10; }
+        } else {
+            memcpy(cp, h, n_copy);
+            t->owned_data = cp;
+        }
     }
     t->copied_bytes = n_copy;
 #define AT(o_) ((o_) < n_copy ? cp + (o_) : h + (o_))
@@ -686,6 +730,14 @@ static int worker_ready(void) {
                                                 &g_worker, 1);
         g_w.state = ok == pdPASS ? 1 : -1;
         if (ok != pdPASS) fprintf(stderr, "llm: cekirdek 1 iscisi kurulamadi, tek cekirdek\n");
+    }
+    if (g_w.state == 1) {
+        // Isci her par_for'da cagiranin onceligini izler: daha yuksek oncelikli bir cagiran
+        // isciyi hic calistirmadan done'u bekleyip kilitlenmesin. (Cagiran cekirdek 0'a sabit
+        // olmali; app_main llm gorevini cekirdek 0'a sabitler.)
+        static UBaseType_t last_pr = (UBaseType_t)-1;
+        UBaseType_t pr = uxTaskPriorityGet(NULL);
+        if (pr != last_pr) { vTaskPrioritySet(g_worker, pr); last_pr = pr; }
     }
     // cagiran cekirdek 1'deyse isciyle ayni cekirdegi paylasir: bolmenin anlami yok
     return g_w.state == 1 && xPortGetCoreID() == 0;
@@ -1056,6 +1108,13 @@ int build_tokenizer_from_buffer(Tokenizer *t, const void *data, size_t size, int
         t->vocab[i] = a;
         t->lens[i] = len;
         a += len + 1;
+    }
+    if (p != end) {
+        // dosyada model vocab'indan fazla giris var: yanlis tokenizer (baska vocab boyutu)
+        fprintf(stderr, "tokenizer giris sayisi model vocab'i (%d) ile uyusmuyor: %u bayt artti\n", vocab_size,
+                (unsigned)(end - p));
+        free_tokenizer(t);
+        return -4;
     }
     return 0;
 }
