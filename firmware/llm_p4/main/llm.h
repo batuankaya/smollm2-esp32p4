@@ -12,7 +12,11 @@
  * Matematik (forward, rmsnorm, softmax, RoPE, sampler, BPE encode) birebir aynidir;
  * boylece PC'deki orijinal run.c ile greedy modda ayni token'lar cikmalidir.
  *
- * Bu dosya hem ESP-IDF altinda hem de PC'de (test/host_main.c) derlenir.
+ * Ek format: ternary v3 (export/c_ref/runt.c'nin portu). Format dosya basligindan
+ * secilir ("ak42" magic + version 3; magic yoksa legacy v0 fp32). Ternary yolunun
+ * forward()'u runt.c ile bit-bit ayni sonucu verir (test/check_ternary_pc.py).
+ *
+ * Bu dosya hem ESP-IDF altinda hem de PC'de (test/host_main.c, test/host_ternary.c) derlenir.
  */
 #ifndef LLM_H
 #define LLM_H
@@ -52,6 +56,30 @@ typedef struct {
     const float *wcls;                  // (vocab_size, dim) - paylasimliysa embedding ile ayni
 } TransformerWeights;
 
+// ---------------------------------------------------------------------------
+// Ternary (v3, BitNet b1.58) model: export/export_llama2c.py --version 3, PC referansi
+// export/c_ref/runt.c. Agirlik W = T * w_s (T in {-1,0,+1}, w_s satir basi fp32);
+// 2 bit/trit (kod = t+1), sutun j -> bayt p[i][j>>2], bitler 2*(j&3).
+
+typedef struct {
+    const float *s;   // (d,)      satir basi olcek w_s
+    const uint8_t *p; // (d, n/4)  paketli trit'ler: 4 trit/bayt
+} TernaryTensor;
+
+typedef struct {
+    const int8_t *q;  // (rows, dim) int8
+    const float *s;   // (rows,)     satir basi olcek
+} RowInt8;
+
+typedef struct {
+    const float *rms_att_weight, *rms_ffn_weight, *rms_final_weight;
+    RowInt8 emb, cls;                                // cls paylasimliysa emb ile ayni
+    TernaryTensor *wq, *wk, *wv, *wo, *w1, *w2, *w3; // her biri n_layers eleman
+} TernaryWeights;
+
+#define LLM_FMT_FP32    0   // llama2.c legacy (version 0) fp32
+#define LLM_FMT_TERNARY 3   // "ak42" magic, version 3
+
 typedef struct {
     float *x, *xb, *xb2;  // (dim,)
     float *hb, *hb2;      // (hidden_dim,)
@@ -61,15 +89,37 @@ typedef struct {
     float *logits;        // (vocab_size,)
     float *key_cache;     // (layer, seq_len, kv_dim)
     float *value_cache;   // (layer, seq_len, kv_dim)
+    // yalnizca ternary:
+    float *kbuf, *vbuf;   // (kv_dim,) runt.c gibi once ayri tampona, sonra KV cache'e kopya
+    int8_t *xq;           // (max(dim, hidden_dim),) int8 aktivasyon
+    float *inv_freq;      // (head_size/2,) RoPE frekanslari
+    float *rope_cs;       // (head_size,) bu pozisyonun cos/sin'i
+    int16_t *tmac;        // (max(dim,hidden_dim)/4 * 256,) 4'lu grup toplam tablosu (TMAC cekirdegi)
 } RunState;
 
 typedef struct {
     Config config;
-    TransformerWeights weights;
+    int format;           // LLM_FMT_FP32 | LLM_FMT_TERNARY (dosya basligindan)
+    int file_seq_len;     // dosyadaki seq_len (config.seq_len kisitlanmis olabilir)
+    TransformerWeights weights;   // fp32
+    TernaryWeights tw;            // ternary
+    TernaryTensor *tt_all;        // 7*n_layers TernaryTensor (tek blok)
+    float rope_theta, norm_eps, act_eps;
+    int act_quant;        // ternary: 1 = int8 token basi aktivasyon, 0 = fp32 aktivasyon
+    int shared_cls;
+    size_t layers_off, layer_bytes; // ternary: katman blogunun dosya ofseti / katman basi bayt
     RunState state;
     void *owned_data;     // biz ayirdiysak (PSRAM kopyasi) burada; yoksa NULL
-    size_t data_size;
+    size_t data_size;     // modelin dosya boyutu (tampon daha buyuk olabilir: flash bolumu)
+    size_t copied_bytes;  // dosyanin ilk copied_bytes bayti owned_data'da (PSRAM), gerisi kaynakta
 } Transformer;
+
+// Yukleme secenekleri (build_transformer_ex)
+typedef struct {
+    size_t copy_limit;    // PSRAM'e en fazla bu kadar bayt kopyala (0: hic, SIZE_MAX: hepsi)
+    size_t copy_reserve;  // >0: kopya sonrasi buyuk-bellekte (PSRAM) en az bu kadar bos kalsin
+    int seq_len_cap;      // >0: seq_len = min(dosya, cap) -> KV cache kuculur
+} LoadOpts;
 
 // ---------------------------------------------------------------------------
 // BPE tokenizer (llama2.c tokenizer.bin formati)
@@ -81,6 +131,7 @@ typedef struct {
 
 typedef struct {
     char **vocab;
+    int *lens;                 // token bayt uzunluklari (byte-level BPE: '\0' icerebilir)
     float *vocab_scores;
     TokenIndex *sorted_vocab;
     char *arena;               // tum token string'leri tek blokta
@@ -124,6 +175,7 @@ typedef void (*llm_token_cb)(int token, const char *piece, void *user);
 // Platform kancalari (llm.c icinde ESP_PLATFORM'a gore tanimli)
 void   *llm_alloc_large(size_t size);   // PSRAM tercih edilir (agirliklar, KV cache)
 void   *llm_alloc_fast(size_t size);    // dahili RAM tercih edilir (aktivasyonlar)
+size_t  llm_large_free_block(void);     // en buyuk bos PSRAM blogu (PC: SIZE_MAX)
 void    llm_free(void *p);
 int64_t llm_time_us(void);
 
@@ -131,6 +183,12 @@ int64_t llm_time_us(void);
 // copy: 1 ise veri PSRAM'e kopyalanir, 0 ise tampon dogrudan kullanilir (orn. flash mmap).
 int  build_transformer_from_buffer(Transformer *t, const void *data, size_t size, int copy);
 int  build_transformer_from_file(Transformer *t, const char *path);
+// Genel yukleyici: format basliktan secilir (v0 fp32 / v3 ternary). size: tampon boyutu
+// (flash bolumu dosyadan buyuk olabilir). Ternary'de kopya katman sinirlarinda kismi
+// olabilir: dosyanin ilk N bayti PSRAM'e, kalan katmanlar kaynaktan (flash mmap) okunur.
+int  build_transformer_ex(Transformer *t, const void *data, size_t size, const LoadOpts *o);
+const char *llm_format_name(const Transformer *t);
+const char *llm_ternary_kernel_name(void);
 void free_transformer(Transformer *t);
 
 int  build_tokenizer_from_buffer(Tokenizer *t, const void *data, size_t size, int vocab_size);
@@ -145,11 +203,32 @@ const char *decode(Tokenizer *t, int prev_token, int token);
 int         encode(Tokenizer *t, const char *text, int8_t bos, int8_t eos, int *tokens, int *n_tokens);
 int         sample(Sampler *s, float *logits);
 int         is_safe_piece(const char *piece); // orijinal safe_printf'in filtresi
+// byte-level BPE (SmolLM2) icin: token'in ham baytlari (llama2.c sentencepiece kurallari YOK)
+const char *decode_bytes(const Tokenizer *t, int token, int *len);
 
 // Orijinal run.c generate() dongusu. out_tokens: [prompt_tokens[0], next1, next2, ...]
 // (max_out en az steps+1 olmali). cb NULL olabilir.
 int generate(Transformer *t, Tokenizer *tok, Sampler *s, const char *prompt, int steps,
              int *out_tokens, int max_out, llm_token_cb cb, void *user, GenStats *stats);
+
+// ---------------------------------------------------------------------------
+// Token id'leriyle uretim (export/c_ref/common.h generate() ile ayni dongu): prompt
+// PC'de HF tokenizer ile id'lere cevrilir. Prefill, sonra her adimda (gramer varsa
+// maske) + argmax. steps: uretilecek en fazla token; n_prompt+steps-1 > seq_len ise kisalir.
+
+typedef struct {
+    int n_prompt, n_gen, steps;   // steps: (kisaltilmis) adim siniri
+    int grammar_fail;             // gramer: izinli token kalmadi
+    int64_t t_prefill_us, t_gen_us, t_forward_us;
+    double tok_per_s;             // (n_gen-1) / uretim suresi (common.h tanimi)
+    double mask_us;               // gramer maskesi toplam suresi
+    int n_masked;
+} GenIdsStats;
+
+// grammar: NULL ya da (const CGrammar *) (constrained.h). g_allowed/g_hash NULL olabilir.
+int generate_ids(Transformer *t, const Tokenizer *tok, const void *grammar, const int *prompt, int n_prompt,
+                 int steps, int stop_eos, int eos_id, int *gen, int *g_allowed, uint32_t *g_hash,
+                 llm_token_cb cb, void *user, GenIdsStats *st);
 
 #ifdef __cplusplus
 }

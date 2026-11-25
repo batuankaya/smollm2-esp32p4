@@ -14,6 +14,7 @@
     .\idf.ps1 flash   -Port COM5            # derle + yukle
     .\idf.ps1 monitor -Port COM5            # seri monitor (cikis: Ctrl+])
     .\idf.ps1 compare -Port COM5            # reset at, seri log'u yakala, expected ile karsilastir
+    .\idf.ps1 compare -Port COM5 -Expected test\expected_ternary.txt -Timeout 3600   # ternary prompt seti
     .\idf.ps1 menuconfig
     .\idf.ps1 clean
   Ek: -Defaults "sdkconfig.defaults;sdkconfig.defaults.sdcard"  (temiz derlemede uygulanir)
@@ -24,6 +25,8 @@ param(
     [string]$Port = "",
     [string]$Drive = "P:",
     [string]$Defaults = "",
+    [string]$Expected = "test\expected_260k.txt",
+    [int]$Timeout = 300,
     [string]$IdfPath = "C:\Users\user\esp\esp-idf-v5.5.6",
     [string]$ToolsPath = "C:\Users\user\.espressif"
 )
@@ -74,9 +77,10 @@ switch ($Action) {
     "compare" {
         $log = Join-Path $proj "test\out\serial_$(Get-Date -Format yyyyMMdd_HHmmss).log"
         New-Item -ItemType Directory -Force (Split-Path $log) | Out-Null
-        python "$proj\test\capture_serial.py" --port (Get-PortOrFail) --out $log
+        python "$proj\test\capture_serial.py" --port (Get-PortOrFail) --out $log --timeout $Timeout
         if ($LASTEXITCODE -ne 0) { throw "seri yakalama basarisiz" }
-        python "$proj\test\compare_tokens.py" $log "$proj\test\expected_260k.txt"
+        $exp = if ([System.IO.Path]::IsPathRooted($Expected)) { $Expected } else { Join-Path $proj $Expected }
+        python "$proj\test\compare_tokens.py" $log $exp --csv (Join-Path $proj "..\..\results\esp_compare.csv")
         exit $LASTEXITCODE
     }
 }

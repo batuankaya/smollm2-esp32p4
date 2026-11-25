@@ -1,8 +1,13 @@
 /*
- * app_main.c - ESP32-P4 uzerinde llama2.c tabanli cikarim (fp32).
+ * app_main.c - ESP32-P4 uzerinde llama2.c tabanli cikarim (v0 fp32 ve v3 ternary).
  *
- * Akis: model+tokenizer yukle (flash'a gomulu ya da microSD) -> agirliklari PSRAM'e
- * yerlestir -> prompt ile uret -> metni, token ID listesini ve tok/s'yi seri porta yaz.
+ * Akis: model+tokenizer yukle (flash'a gomulu, microSD ya da flash "model" bolumu) ->
+ * agirliklari PSRAM'e yerlestir -> uret -> metni, token ID listesini ve tok/s'yi yaz.
+ * Model formati dosya basligindan secilir (llm.c build_transformer_ex).
+ *
+ * Ternary (flash bolumu modu): imaja gomulu prompt id dosyasindaki her prompt icin
+ * "plain" (greedy) ve "grammar" (JSON grameriyle kisitli) uretim; her biri icin
+ *   LLM_CASE: <i> <plain|grammar>  ve ardindan asagidaki satirlar.
  *
  * Seri cikti bicimi (test/compare_tokens.py bunu okur):
  *   LLM_TOKENS: 1 403 407 ...        <- BOS dahil tum token dizisi
@@ -26,6 +31,12 @@
 #include "esp_memory_utils.h"
 
 #include "llm.h"
+#include "constrained.h"
+
+#include <inttypes.h>
+#if CONFIG_LLM_MODEL_SOURCE_PARTITION
+#include "esp_partition.h"
+#endif
 
 #if CONFIG_LLM_MODEL_SOURCE_SDCARD
 #include "driver/sdmmc_host.h"
@@ -43,6 +54,16 @@ extern const uint8_t llm_model_start[] asm("_binary_llm_model_bin_start");
 extern const uint8_t llm_model_end[] asm("_binary_llm_model_bin_end");
 extern const uint8_t llm_tok_start[] asm("_binary_llm_tok_bin_start");
 extern const uint8_t llm_tok_end[] asm("_binary_llm_tok_bin_end");
+#endif
+
+#if CONFIG_LLM_MODEL_SOURCE_PARTITION
+extern const uint8_t llm_tok_start[] asm("_binary_llm_tok_bin_start");
+extern const uint8_t llm_tok_end[] asm("_binary_llm_tok_bin_end");
+extern const char llm_prompts_start[] asm("_binary_llm_prompts_txt_start"); // EMBED_TXTFILES: '\0' ile biter
+#if CONFIG_LLM_GRAMMAR
+extern const uint8_t llm_grammar_start[] asm("_binary_llm_grammar_bin_start");
+extern const uint8_t llm_grammar_end[] asm("_binary_llm_grammar_bin_end");
+#endif
 #endif
 
 static void print_mem(const char *when) {
@@ -105,7 +126,38 @@ static esp_err_t mount_sdcard(sdmmc_card_t **out_card) {
 static int load_model(Transformer *t, Tokenizer *tok) {
     int64_t t0 = esp_timer_get_time();
     int rc;
-#if CONFIG_LLM_MODEL_SOURCE_EMBEDDED
+#if CONFIG_LLM_MODEL_SOURCE_PARTITION
+    const esp_partition_t *part = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_ANY,
+                                                           CONFIG_LLM_PART_LABEL);
+    if (!part) { ESP_LOGE(TAG, "'%s' bolumu yok (partitions.csv)", CONFIG_LLM_PART_LABEL); return -100; }
+    const void *map = NULL;
+    esp_partition_mmap_handle_t mh;
+    // Tum bolumu veri adres alanina esle (MMU, 64 KB sayfa; ESP32-P4'te flash icin 64 MB sanal alan)
+    esp_err_t me = esp_partition_mmap(part, 0, part->size, ESP_PARTITION_MMAP_DATA, &map, &mh);
+    if (me != ESP_OK) { ESP_LOGE(TAG, "esp_partition_mmap: %s", esp_err_to_name(me)); return -101; }
+    ESP_LOGI(TAG, "model bolumu '%s' @0x%" PRIx32 " (%" PRIu32 " bayt) -> %p", part->label, part->address,
+             part->size, map);
+    LoadOpts lo = {
+#if CONFIG_LLM_PART_COPY_TO_PSRAM
+        .copy_limit = (size_t)-1,
+        .copy_reserve = (size_t)CONFIG_LLM_PSRAM_RESERVE_KB * 1024,
+#else
+        .copy_limit = 0,
+        .copy_reserve = 0,
+#endif
+        .seq_len_cap = CONFIG_LLM_SEQ_LEN_CAP,
+    };
+    rc = build_transformer_ex(t, map, part->size, &lo);
+    if (rc != 0) {
+        ESP_LOGE(TAG, "model yuklenemedi (%d). Model bolumu yazildi mi? idf.py -p COMx model-flash", rc);
+        esp_partition_munmap(mh);
+        return rc;
+    }
+    if (t->copied_bytes == t->data_size) esp_partition_munmap(mh); // hepsi PSRAM'de: esleme gereksiz
+    size_t tsize = (size_t)(llm_tok_end - llm_tok_start);
+    ESP_LOGI(TAG, "gomulu tokenizer: %s (%u bayt)", CONFIG_LLM_PART_TOKENIZER_NAME, (unsigned)tsize);
+    rc = build_tokenizer_from_buffer(tok, llm_tok_start, tsize, t->config.vocab_size);
+#elif CONFIG_LLM_MODEL_SOURCE_EMBEDDED
     size_t msize = (size_t)(llm_model_end - llm_model_start);
     size_t tsize = (size_t)(llm_tok_end - llm_tok_start);
     ESP_LOGI(TAG, "gomulu model: %s (%u bayt), tokenizer: %s (%u bayt)", CONFIG_LLM_EMBED_MODEL_NAME,
@@ -128,13 +180,94 @@ static int load_model(Transformer *t, Tokenizer *tok) {
     if (rc != 0) { ESP_LOGE(TAG, "tokenizer yuklenemedi (%d)", rc); free_transformer(t); return rc; }
     int64_t t1 = esp_timer_get_time();
     const Config *c = &t->config;
-    ESP_LOGI(TAG, "model: dim=%d hidden=%d layers=%d heads=%d kv_heads=%d vocab=%d seq_len=%d",
-             c->dim, c->hidden_dim, c->n_layers, c->n_heads, c->n_kv_heads, c->vocab_size, c->seq_len);
-    ESP_LOGI(TAG, "yukleme suresi: %.1f ms; agirliklar %s", (t1 - t0) / 1000.0,
-             esp_ptr_external_ram(t->weights.wq) ? "PSRAM'de" : "PSRAM DISINDA (flash/dahili)");
+    ESP_LOGI(TAG, "model: %s dim=%d hidden=%d layers=%d heads=%d kv_heads=%d vocab=%d seq_len=%d (dosya %d)",
+             llm_format_name(t), c->dim, c->hidden_dim, c->n_layers, c->n_heads, c->n_kv_heads, c->vocab_size,
+             c->seq_len, t->file_seq_len);
+    ESP_LOGI(TAG, "yukleme suresi: %.1f ms; agirliklar: %u / %u bayt PSRAM'de, kalan %u bayt kaynakta",
+             (t1 - t0) / 1000.0, (unsigned)t->copied_bytes, (unsigned)t->data_size,
+             (unsigned)(t->data_size - t->copied_bytes));
+    if (t->format == LLM_FMT_TERNARY)
+        ESP_LOGI(TAG, "ternary cekirdek: %s, TMAC tablosu %s", llm_ternary_kernel_name(),
+                 t->state.tmac ? (esp_ptr_external_ram(t->state.tmac) ? "PSRAM'de" : "dahili RAM'de") : "-");
     ESP_LOGI(TAG, "KV cache %s", esp_ptr_external_ram(t->state.key_cache) ? "PSRAM'de" : "dahili RAM'de");
     return 0;
 }
+
+#if CONFIG_LLM_MODEL_SOURCE_PARTITION
+// Gomulu prompt id dosyasindaki her prompt icin plain (+ grammar) uretim.
+static void run_prompt_suite(Transformer *t, Tokenizer *tok) {
+    const CGrammar *gp = NULL;
+#if CONFIG_LLM_GRAMMAR
+    static CGrammar g;
+    if (cg_load_buffer(&g, llm_grammar_start, (size_t)(llm_grammar_end - llm_grammar_start)) != 0) {
+        ESP_LOGE(TAG, "gramer yuklenemedi");
+        return;
+    }
+    ESP_LOGI(TAG, "gramer: %d durum, %d sinif (%s)", g.n_states, g.n_classes, CONFIG_LLM_GRAMMAR_NAME);
+    gp = &g;
+#endif
+    int max_new = CONFIG_LLM_MAX_NEW, eos = CONFIG_LLM_EOS_ID;
+    int *prompt = malloc(t->config.seq_len * sizeof(int));
+    int *gen = malloc((max_new > 0 ? max_new : 1) * sizeof(int));
+    if (!prompt || !gen) { ESP_LOGE(TAG, "bellek yok"); free(prompt); free(gen); return; }
+    printf("\nLLM_SUITE: prompts=%s max_new=%d eos=%d stop_eos=1 grammar=%s seq_len=%d kernel=%s\n",
+           CONFIG_LLM_PART_PROMPTS_NAME, max_new, eos, gp ? "on" : "off", t->config.seq_len,
+           llm_ternary_kernel_name());
+    const char *p = llm_prompts_start;
+    int idx = 0;
+    double sum_tps = 0.0;
+    int n_tps = 0;
+    while (*p && (CONFIG_LLM_PROMPT_LIMIT <= 0 || idx < CONFIG_LLM_PROMPT_LIMIT)) {
+        // bir satir: "id,id,..." ('#' ile baslayan satirlar yorum)
+        int n = 0;
+        int comment = (*p == '#');
+        while (*p && *p != '\n') {
+            if (!comment && *p >= '0' && *p <= '9') {
+                char *end;
+                long v = strtol(p, &end, 10);
+                if (n < t->config.seq_len) prompt[n++] = (int)v;
+                p = end;
+            } else {
+                p++;
+            }
+        }
+        if (*p == '\n') p++;
+        if (comment || n == 0) continue;
+        for (int mode = 0; mode < (gp ? 2 : 1); mode++) {
+            GenIdsStats st;
+            printf("\nLLM_CASE: %d %s\n", idx, mode ? "grammar" : "plain");
+            int rc = generate_ids(t, tok, mode ? gp : NULL, prompt, n, max_new, 1, eos, gen, NULL, NULL,
+                                  NULL, NULL, &st);
+            if (rc != 0) { ESP_LOGE(TAG, "generate_ids hata %d", rc); continue; }
+            printf("LLM_TEXT_BEGIN\n");
+            for (int i = 0; i < st.n_gen; i++) {
+                int len;
+                const char *pc = decode_bytes(tok, gen[i], &len);
+                fwrite(pc, 1, len, stdout);
+            }
+            printf("\nLLM_TEXT_END\n");
+            printf("LLM_TOKENS:");
+            for (int i = 0; i < n; i++) printf(" %d", prompt[i]);
+            for (int i = 0; i < st.n_gen; i++) printf(" %d", gen[i]);
+            printf("\n");
+            printf("LLM_STATS: tok_per_s=%.3f n_tokens=%d n_prompt=%d pos=%d forward_ms=%.3f wall_ms=%.3f "
+                   "prefill_ms=%.3f mask_us_per_tok=%.1f\n",
+                   st.tok_per_s, n + st.n_gen, n, n - 1 + st.n_gen, st.t_forward_us / 1000.0,
+                   (st.t_prefill_us + st.t_gen_us) / 1000.0, st.t_prefill_us / 1000.0,
+                   st.n_masked ? st.mask_us / st.n_masked : 0.0);
+            fflush(stdout);
+            if (st.tok_per_s > 0) { sum_tps += st.tok_per_s; n_tps++; }
+        }
+        idx++;
+    }
+    printf("LLM_SUITE_END: prompts=%d mean_tok_per_s=%.3f\n", idx, n_tps ? sum_tps / n_tps : 0.0);
+    free(prompt);
+    free(gen);
+#if CONFIG_LLM_GRAMMAR
+    cg_free(&g);
+#endif
+}
+#endif
 
 static void llm_task(void *arg) {
     (void)arg;
@@ -149,6 +282,17 @@ static void llm_task(void *arg) {
     static Sampler sampler;
     if (load_model(&transformer, &tokenizer) != 0) goto done;
     print_mem("model yuklendi");
+
+    if (transformer.format == LLM_FMT_TERNARY) {
+#if CONFIG_LLM_MODEL_SOURCE_PARTITION
+        run_prompt_suite(&transformer, &tokenizer);
+        print_mem("bitti");
+#else
+        // byte-level BPE icin encode yok; prompt id'leri yalnizca flash bolumu modunda gomulu
+        ESP_LOGE(TAG, "ternary model: CONFIG_LLM_MODEL_SOURCE_PARTITION modunda calistirin");
+#endif
+        goto done;
+    }
 
     float temperature = strtof(CONFIG_LLM_TEMPERATURE, NULL);
     float topp = strtof(CONFIG_LLM_TOPP, NULL);

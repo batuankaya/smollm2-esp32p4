@@ -7,6 +7,9 @@ Kullanim:
   idf.py monitor | tee serial.log   ->  python compare_tokens.py serial.log
 
 Log'da birden fazla LLM_TOKENS satiri varsa (CONFIG_LLM_RUNS > 1) hepsi kontrol edilir.
+Beklenen dosyada da birden fazla LLM_TOKENS satiri varsa (ternary prompt seti:
+test/expected_ternary.txt, her prompt icin plain + grammar) satirlar SIRAYLA eslestirilir:
+gelen i. dizi beklenen i. dizi ile karsilastirilir; eksik gelen durumlar FARK sayilir.
 LLM_STATS satirlari varsa tok/s degerleri de yazdirilir (sadece bilgi; olcum CSV'ye
 yazilmak istenirse --csv kullanin).
 """
@@ -46,13 +49,23 @@ def main():
         print(f"HATA: {args.expected} icinde LLM_TOKENS satiri yok")
         return 2
     expected = exp_runs[0]
+    multi = len(exp_runs) > 1
     got_runs, stats = read_token_lines(args.log)
     if not got_runs:
         print(f"HATA: {args.log} icinde LLM_TOKENS satiri yok (cihaz uretimi bitirdi mi?)")
         return 2
 
     all_ok = True
+    if multi and len(got_runs) != len(exp_runs):
+        all_ok = False
+        print(f"UYARI: beklenen {len(exp_runs)} durum, gelen {len(got_runs)} (kart bitirmedi mi / prompt siniri?)")
     for r, got in enumerate(got_runs):
+        if multi:
+            if r >= len(exp_runs):
+                print(f"run {r}: beklenen dosyada karsiligi yok")
+                all_ok = False
+                continue
+            expected = exp_runs[r]
         n = min(len(got), len(expected))
         first_diff = next((i for i in range(n) if got[i] != expected[i]), None)
         if first_diff is None and len(got) == len(expected):
@@ -68,6 +81,9 @@ def main():
         print(f"  gelen   [{lo}:{first_diff + 5}] = {got[lo:first_diff + 5]}")
     for r, s in enumerate(stats):
         print(f"run {r}: tok/s={s.get('tok_per_s', '?')} n_tokens={s.get('n_tokens', '?')}")
+    if multi:
+        n_same = sum(1 for r, g in enumerate(got_runs) if r < len(exp_runs) and g == exp_runs[r])
+        print(f"TOPLAM: {n_same}/{len(exp_runs)} durum birebir ayni")
 
     if args.csv:
         new = not os.path.exists(args.csv)
@@ -77,8 +93,9 @@ def main():
                 w.writerow(["timestamp_utc", "log", "run", "match", "n_tokens", "tok_per_s", "forward_ms"])
             for r, got in enumerate(got_runs):
                 s = stats[r] if r < len(stats) else {}
+                exp_r = exp_runs[r] if multi and r < len(exp_runs) else expected
                 w.writerow([datetime.now(timezone.utc).isoformat(timespec="seconds"), os.path.basename(args.log),
-                            r, got == expected, len(got), s.get("tok_per_s", ""), s.get("forward_ms", "")])
+                            r, got == exp_r, len(got), s.get("tok_per_s", ""), s.get("forward_ms", "")])
     return 0 if all_ok else 1
 
 

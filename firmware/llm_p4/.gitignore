@@ -1,5 +1,8 @@
 # ESP-IDF derleme ciktilari ve yerel konfigurasyon
 build/
+build_*/
+sdkconfig.ternary
+sdkconfig.ternary.old
 sdkconfig
 sdkconfig.old
 managed_components/

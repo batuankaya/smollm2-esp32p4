@@ -1,4 +1,5 @@
 set(embed_files "")
+set(embed_txt "")
 
 # Gomulu mod: models/ altindaki secili dosyalari sabit adlarla (llm_model.bin, llm_tok.bin)
 # derleme klasorune kopyala ve uygulama imajina gom. Boylece app_main.c'deki sembol adlari
@@ -30,10 +31,36 @@ if(CONFIG_LLM_MODEL_SOURCE_EMBEDDED AND NOT CMAKE_BUILD_EARLY_EXPANSION)
     list(APPEND embed_files "${CMAKE_CURRENT_BINARY_DIR}/llm_model.bin" "${CMAKE_CURRENT_BINARY_DIR}/llm_tok.bin")
 endif()
 
-idf_component_register(SRCS "app_main.c" "llm.c"
+# Flash bolumu modu (ternary v3): model "model" bolumunde (ayri yazilir, idf.py model-flash);
+# kucuk dosyalar (tokenizer, gramer, prompt id'leri) imaja gomulur. Bu dosyalari
+# test/check_ternary_pc.py models/ altina koyar.
+if(CONFIG_LLM_MODEL_SOURCE_PARTITION AND NOT CMAKE_BUILD_EARLY_EXPANSION)
+    set(models_dir "${CMAKE_CURRENT_LIST_DIR}/../models")
+    set(part_files ${CONFIG_LLM_PART_TOKENIZER_NAME} ${CONFIG_LLM_PART_PROMPTS_NAME})
+    if(CONFIG_LLM_GRAMMAR)
+        list(APPEND part_files ${CONFIG_LLM_GRAMMAR_NAME})
+    endif()
+    foreach(f ${part_files})
+        if(NOT EXISTS "${models_dir}/${f}")
+            message(FATAL_ERROR "llm_p4: models/${f} yok. Once: python firmware/llm_p4/test/check_ternary_pc.py")
+        endif()
+    endforeach()
+    configure_file("${models_dir}/${CONFIG_LLM_PART_TOKENIZER_NAME}" "${CMAKE_CURRENT_BINARY_DIR}/llm_tok.bin" COPYONLY)
+    configure_file("${models_dir}/${CONFIG_LLM_PART_PROMPTS_NAME}" "${CMAKE_CURRENT_BINARY_DIR}/llm_prompts.txt" COPYONLY)
+    list(APPEND embed_files "${CMAKE_CURRENT_BINARY_DIR}/llm_tok.bin")
+    list(APPEND embed_txt "${CMAKE_CURRENT_BINARY_DIR}/llm_prompts.txt")
+    if(CONFIG_LLM_GRAMMAR)
+        configure_file("${models_dir}/${CONFIG_LLM_GRAMMAR_NAME}" "${CMAKE_CURRENT_BINARY_DIR}/llm_grammar.bin" COPYONLY)
+        list(APPEND embed_files "${CMAKE_CURRENT_BINARY_DIR}/llm_grammar.bin")
+    endif()
+endif()
+
+idf_component_register(SRCS "app_main.c" "llm.c" "constrained.c"
                        INCLUDE_DIRS "."
                        PRIV_REQUIRES esp_timer esp_psram esp_hw_support heap fatfs sdmmc esp_driver_sdmmc
-                       EMBED_FILES ${embed_files})
+                                     esp_partition spi_flash
+                       EMBED_FILES ${embed_files}
+                       EMBED_TXTFILES ${embed_txt})
 
 # Cikarim cekirdegi: her zaman -O2 (proje genelindeki optimizasyon ayarindan bagimsiz).
 # -ffp-contract=off: a*b+c'nin tek FMA komutuna birlestirilmesini kapatir; x86 PC referansi
@@ -42,4 +69,4 @@ set(llm_flags "-O2")
 if(CONFIG_LLM_STRICT_FP)
     list(APPEND llm_flags "-ffp-contract=off")
 endif()
-set_source_files_properties(llm.c PROPERTIES COMPILE_OPTIONS "${llm_flags}")
+set_source_files_properties(llm.c constrained.c PROPERTIES COMPILE_OPTIONS "${llm_flags}")

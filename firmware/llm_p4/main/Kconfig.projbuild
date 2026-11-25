@@ -7,11 +7,96 @@ menu "LLM (llama2.c) ayarlari"
             EMBEDDED: models/stories260K.bin + models/tok512.bin uygulama imajina gomulur
             (EMBED_FILES). Kart/SD olmadan ilk test icin.
             SDCARD: dosyalar microSD karttan (FATFS + SDMMC) okunur. Buyuk modeller icin.
+            PARTITION: model flash'taki "model" veri bolumunden esp_partition_mmap ile
+            okunur (ternary v3 hedefi); tokenizer, gramer ve prompt id'leri imaja gomulur.
+            Model bolumu ayri yazilir: idf.py -p COMx model-flash.
 
         config LLM_MODEL_SOURCE_EMBEDDED
             bool "Flash'a gomulu (stories260K)"
         config LLM_MODEL_SOURCE_SDCARD
             bool "microSD kart (FATFS)"
+        config LLM_MODEL_SOURCE_PARTITION
+            bool "Flash 'model' bolumu (mmap) + gomulu tokenizer/gramer/prompt'lar"
+    endchoice
+
+    menu "Flash model bolumu ayarlari (ternary v3)"
+        depends on LLM_MODEL_SOURCE_PARTITION
+
+        config LLM_PART_LABEL
+            string "Model bolumunun adi (partitions.csv)"
+            default "model"
+
+        config LLM_PART_MODEL_FILE
+            string "model-flash hedefinin yazacagi dosya (proje klasorune gore ya da mutlak)"
+            default "../../checkpoints/export/QA_v8k_L24_t2.bin"
+            help
+                Yalnizca 'idf.py -p COMx model-flash' icin. Uygulama modeli dosyadan degil,
+                bolumden okur; bolume hangi model yazildiysa o calisir (basliktan algilanir).
+
+        config LLM_PART_TOKENIZER_NAME
+            string "Gomulecek tokenizer (models/ altinda)"
+            default "tok_v8k.bin"
+            help
+                test/check_ternary_pc.py models/ altina kopyalar. Modelin kendi vocab'i ile
+                ayni olmali (hat A 8k: checkpoints/export/vocab8192/tokenizer.bin).
+
+        config LLM_PART_PROMPTS_NAME
+            string "Gomulecek prompt id dosyasi (models/ altinda, satir basi 'id,id,...')"
+            default "prompts_v8k.txt"
+
+        config LLM_GRAMMAR
+            bool "JSON grameriyle kisitli cozumlemeyi de calistir"
+            default y
+
+        config LLM_GRAMMAR_NAME
+            string "Gomulecek gramer (models/ altinda)"
+            depends on LLM_GRAMMAR
+            default "grammar_v2.bin"
+
+        config LLM_PART_COPY_TO_PSRAM
+            bool "Agirliklari sigdigi kadar PSRAM'e kopyala"
+            default y
+            help
+                y: model PSRAM'e sigarsa tamamen kopyalanir; sigmazsa katman sinirinda
+                biten en uzun on ek kopyalanir, kalan katmanlar flash'tan (mmap) okunur.
+                n: tum agirliklar flash'tan (XIP/MMU) okunur (yavas, ama PSRAM bos kalir).
+
+        config LLM_PSRAM_RESERVE_KB
+            int "Kopyadan sonra PSRAM'de bos birakilacak alan (KB)"
+            depends on LLM_PART_COPY_TO_PSRAM
+            default 512
+
+        config LLM_PROMPT_LIMIT
+            int "Calistirilacak prompt sayisi (0 = dosyadaki hepsi)"
+            default 0
+
+        config LLM_MAX_NEW
+            int "Prompt basina en fazla uretilecek token"
+            default 48
+
+        config LLM_EOS_ID
+            int "EOS token id (<|im_end|>)"
+            default 2
+    endmenu
+
+    config LLM_SEQ_LEN_CAP
+        int "seq_len ust siniri (0 = dosyadaki deger)"
+        default 128
+        help
+            KV cache = 2 * katman * seq_len * kv_dim * 4 bayt. Hat A 8k x 24 dosyasinda
+            seq_len 512 (KV 18 MiB) - agirliklarla birlikte 32 MB PSRAM'e sigmaz.
+            Komut gorevi icin prompt (<= 38 token) + 48 uretim < 128. Bkz.
+            results/esp_mem_budget.csv. Su an yalnizca flash bolumu modunda uygulanir.
+
+    choice LLM_TERNARY_KERNEL
+        prompt "Ternary matris-vektor cekirdegi"
+        default LLM_TERNARY_KERNEL_TMAC
+        help
+            Ikisi de tamsayi toplar; sonuc bit-bit aynidir, yalnizca hiz farkli.
+        config LLM_TERNARY_KERNEL_TMAC
+            bool "TMAC: 4'lu grup x 256 kismi toplam tablosu (bayt basina 1 tablo okuma)"
+        config LLM_TERNARY_KERNEL_LUT4
+            bool "LUT4: bayt -> 4 trit tablosu + 4 carp-topla"
     endchoice
 
     config LLM_EMBED_COPY_TO_PSRAM

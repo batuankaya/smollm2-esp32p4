@@ -12,12 +12,28 @@
  * karsilastirma testi tekrar calistirilmalidir.
  */
 #include "llm.h"
+#include "constrained.h"
 
 #include <ctype.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#ifdef ESP_PLATFORM
+#include "sdkconfig.h"
+#endif
+
+// Ternary matris-vektor cekirdegi: 1 = TMAC (4'lu grup toplam tablosu, varsayilan),
+// 0 = LUT4 (bayt -> 4 trit, 4 carp-topla; runt.c RUNT_MATMUL=0 ile ayni). Ikisi de tam
+// tamsayi toplar, yani sonuc bit-bit aynidir; yalnizca hiz farkli.
+#ifndef LLM_TERNARY_KERNEL
+#if defined(CONFIG_LLM_TERNARY_KERNEL_LUT4) && CONFIG_LLM_TERNARY_KERNEL_LUT4
+#define LLM_TERNARY_KERNEL 0
+#else
+#define LLM_TERNARY_KERNEL 1
+#endif
+#endif
 
 // ----------------------------------------------------------------------------
 // Platform kancalari
@@ -39,11 +55,13 @@ void *llm_alloc_fast(size_t size) {
     return p;
 }
 void llm_free(void *p) { heap_caps_free(p); }
+size_t llm_large_free_block(void) { return heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM); }
 int64_t llm_time_us(void) { return esp_timer_get_time(); }
 #else // PC (test/host_main.c)
 void *llm_alloc_large(size_t size) { return malloc(size); }
 void *llm_alloc_fast(size_t size) { return malloc(size); }
 void llm_free(void *p) { free(p); }
+size_t llm_large_free_block(void) { return (size_t)-1; }
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -104,6 +122,8 @@ static void free_run_state(RunState *s) {
     llm_free(s->hb); llm_free(s->hb2); llm_free(s->q);
     llm_free(s->att); llm_free(s->logits);
     llm_free(s->key_cache); llm_free(s->value_cache);
+    llm_free(s->kbuf); llm_free(s->vbuf); llm_free(s->xq);
+    llm_free(s->inv_freq); llm_free(s->rope_cs); llm_free(s->tmac);
     memset(s, 0, sizeof(*s));
 }
 
@@ -141,10 +161,17 @@ static size_t memory_map_weights(TransformerWeights *w, const Config *p, const f
     return (size_t)(ptr - start) * sizeof(float);
 }
 
-int build_transformer_from_buffer(Transformer *t, const void *data, size_t size, int copy) {
-    memset(t, 0, sizeof(*t));
-    if (size < sizeof(Config)) { fprintf(stderr, "model dosyasi cok kisa\n"); return -1; }
+static int build_ternary(Transformer *t, const unsigned char *h, size_t size, const LoadOpts *o);
+
+static int build_fp32(Transformer *t, const void *data, size_t size, const LoadOpts *o) {
     const void *base = data;
+    size_t limit = o->copy_limit;
+    if (o->copy_reserve) {
+        size_t fb = llm_large_free_block();
+        size_t avail = fb > o->copy_reserve ? fb - o->copy_reserve : 0;
+        if (avail < limit) limit = avail;
+    }
+    int copy = limit >= size; // v0'da kismi kopya yok: ya hepsi ya hic
     if (copy) {
         // Agirliklari PSRAM'e kopyala. (Flash XIP'ten okumak da mumkun ama PSRAM
         // ESP32-P4'te ayri ve daha hizli bir MSPI veri yolunda.)
@@ -152,8 +179,10 @@ int build_transformer_from_buffer(Transformer *t, const void *data, size_t size,
         if (!dst) { fprintf(stderr, "model icin %u bayt ayrilamadi\n", (unsigned)size); return -2; }
         memcpy(dst, data, size);
         t->owned_data = dst;
+        t->copied_bytes = size;
         base = dst;
     }
+    t->format = LLM_FMT_FP32;
     t->data_size = size;
     memcpy(&t->config, base, sizeof(Config));
     // negatif vocab_size: classifier agirliklari paylasilmiyor (llama2.c gelenegi)
@@ -173,9 +202,38 @@ int build_transformer_from_buffer(Transformer *t, const void *data, size_t size,
         free_transformer(t);
         return -4;
     }
+    t->file_seq_len = c->seq_len;
+    if (o->seq_len_cap > 0 && o->seq_len_cap < c->seq_len) t->config.seq_len = o->seq_len_cap;
     if (malloc_run_state(&t->state, c) != 0) { free_transformer(t); return -5; }
     return 0;
 }
+
+int build_transformer_ex(Transformer *t, const void *data, size_t size, const LoadOpts *o) {
+    memset(t, 0, sizeof(*t));
+    if (size < sizeof(Config)) { fprintf(stderr, "model dosyasi cok kisa\n"); return -1; }
+    uint32_t magic;
+    memcpy(&magic, data, 4);
+    if (magic == 0x616b3432u) { // "ak42": export_llama2c.py --version 1/2/3 basligi
+        int version;
+        memcpy(&version, (const char *)data + 4, 4);
+        if (version == 3 && size >= 256) return build_ternary(t, data, size, o);
+        fprintf(stderr, "desteklenmeyen model surumu %d (firmware: v0 fp32, v3 ternary)\n", version);
+        return -6;
+    }
+    if (magic == 0xffffffffu) { fprintf(stderr, "model alani bos (0xFF): model yuklenmemis\n"); return -7; }
+    return build_fp32(t, data, size, o);
+}
+
+int build_transformer_from_buffer(Transformer *t, const void *data, size_t size, int copy) {
+    LoadOpts o = { copy ? (size_t)-1 : 0, 0, 0 };
+    return build_transformer_ex(t, data, size, &o);
+}
+
+const char *llm_format_name(const Transformer *t) {
+    return t->format == LLM_FMT_TERNARY ? "v3 ternary (2 bit/trit, int8 emb)" : "v0 fp32";
+}
+
+const char *llm_ternary_kernel_name(void) { return LLM_TERNARY_KERNEL ? "tmac" : "lut4"; }
 
 // Dosyayi (orn. /sdcard/model.bin) parca parca PSRAM'deki tek bir tampona oku.
 static void *read_whole_file(const char *path, size_t *out_size) {
@@ -214,6 +272,8 @@ void free_transformer(Transformer *t) {
     if (t->state.x) free_run_state(&t->state);
     if (t->owned_data) llm_free(t->owned_data);
     t->owned_data = NULL;
+    free(t->tt_all);
+    t->tt_all = NULL;
 }
 
 // ----------------------------------------------------------------------------
@@ -259,7 +319,7 @@ static void matmul(float *xout, const float *x, const float *w, int n, int d) {
     }
 }
 
-float *forward(Transformer *transformer, int token, int pos) {
+static float *forward_fp32(Transformer *transformer, int token, int pos) {
     Config *p = &transformer->config;
     TransformerWeights *w = &transformer->weights;
     RunState *s = &transformer->state;
@@ -356,6 +416,404 @@ float *forward(Transformer *transformer, int token, int pos) {
 }
 
 // ----------------------------------------------------------------------------
+// Ternary v3 (BitNet b1.58) - export/c_ref/runt.c'nin portu
+//
+// Sayisal tanim (train/ternary.py BitLinear ve runt.c ile ayni):
+//   W = T * w_s           T in {-1,0,+1}, w_s satir basi fp32
+//   x_s = max(max|x| / 127, act_eps);  X_q = clamp(rint(x / x_s), -128, 127)
+//   y_i = (float)acc_i * (x_s * w_s[i]),  acc_i = sum_j X_q[j] * T[i][j]  (int32, TAM)
+// acc tamsayi oldugu icin toplama sirasi sonucu DEGISTIRMEZ: cekirdegi istedigimiz gibi
+// hizlandirabiliriz (TMAC tablosu, dongu acma, ileride 2 cekirdege bolme), sonuc runt.c
+// ile bit-bit ayni kalir. Kayan noktali kisimlar (rmsnorm, RoPE, attention, softmax,
+// SwiGLU, siniflandirici) runt.c ile AYNI islem sirasindadir.
+
+// LUT4 cekirdegi icin: TRIT_LUT[b][k] = ((b >> 2k) & 3) - 1  (256 x 4 int8 = 1 KiB)
+static int8_t TRIT_LUT[256][4];
+
+static void init_trit_lut(void) {
+    for (int b = 0; b < 256; b++)
+        for (int k = 0; k < 4; k++) TRIT_LUT[b][k] = (int8_t)(((b >> (2 * k)) & 3) - 1);
+}
+
+static int malloc_run_state_ternary(RunState *s, const Config *p) {
+    int kv_dim = (p->dim * p->n_kv_heads) / p->n_heads;
+    int head_size = p->dim / p->n_heads;
+    int maxd = p->dim > p->hidden_dim ? p->dim : p->hidden_dim;
+    size_t kv = (size_t)p->n_layers * p->seq_len * kv_dim;
+    memset(s, 0, sizeof(*s));
+    s->x = calloc_fast(p->dim, sizeof(float));
+    s->xb = calloc_fast(p->dim, sizeof(float));
+    s->xb2 = calloc_fast(p->dim, sizeof(float));
+    s->hb = calloc_fast(p->hidden_dim, sizeof(float));
+    s->hb2 = calloc_fast(p->hidden_dim, sizeof(float));
+    s->q = calloc_fast(p->dim, sizeof(float));
+    s->kbuf = calloc_fast(kv_dim, sizeof(float));
+    s->vbuf = calloc_fast(kv_dim, sizeof(float));
+    s->att = calloc_fast((size_t)p->n_heads * p->seq_len, sizeof(float));
+    s->logits = calloc_fast(p->vocab_size, sizeof(float));
+    s->xq = calloc_fast(maxd, sizeof(int8_t));
+    s->inv_freq = calloc_fast(head_size / 2, sizeof(float));
+    s->rope_cs = calloc_fast(head_size, sizeof(float));
+    s->key_cache = calloc_large(kv, sizeof(float));
+    s->value_cache = calloc_large(kv, sizeof(float));
+    int ok = s->x && s->xb && s->xb2 && s->hb && s->hb2 && s->q && s->kbuf && s->vbuf && s->att
+             && s->logits && s->xq && s->inv_freq && s->rope_cs && s->key_cache && s->value_cache;
+#if LLM_TERNARY_KERNEL == 1
+    // (maxd/4) grup x 256 olasi bayt x int16: hidden 1536 icin 192 KiB. Dahili RAM tercih.
+    s->tmac = calloc_fast((size_t)(maxd / 4) * 256, sizeof(int16_t));
+    ok = ok && s->tmac;
+#endif
+    if (!ok) { fprintf(stderr, "malloc_run_state_ternary: bellek yetersiz\n"); return -1; }
+    return 0;
+}
+
+static int build_ternary(Transformer *t, const unsigned char *h, size_t size, const LoadOpts *o) {
+    Config *p = &t->config;
+    memcpy(p, h + 8, sizeof(Config));
+    int shared = h[36], wfmt = h[37], efmt = h[40];
+    uint32_t layer_bytes;
+    t->format = LLM_FMT_TERNARY;
+    t->act_quant = h[38];
+    t->shared_cls = shared;
+    memcpy(&t->act_eps, h + 44, 4);
+    memcpy(&layer_bytes, h + 48, 4);
+    if (wfmt != 1 || efmt != 1 || t->act_quant > 1) {
+        fprintf(stderr, "desteklenmeyen format: weight=%d emb=%d act=%d\n", wfmt, efmt, t->act_quant);
+        return -3;
+    }
+    if (memcmp(h + 64, "smx1", 4)) { fprintf(stderr, "v3 header uzantisi (smx1) yok\n"); return -3; }
+    memcpy(&t->rope_theta, h + 68, 4);
+    memcpy(&t->norm_eps, h + 72, 4);
+    if (p->dim <= 0 || p->n_heads <= 0 || p->n_kv_heads <= 0 || p->n_layers <= 0 || p->seq_len <= 0
+        || p->hidden_dim <= 0 || p->vocab_size <= 0 || p->dim % p->n_heads || p->n_heads % p->n_kv_heads
+        || p->dim % 16 || p->hidden_dim % 16) {
+        fprintf(stderr, "gecersiz v3 basligi (dim/hidden_dim 16'nin kati olmali)\n");
+        return -3;
+    }
+    int head_size = p->dim / p->n_heads, kv_dim = p->n_kv_heads * head_size;
+    int L = p->n_layers;
+    /* (out, in) sekilleri: dosyadaki sira wq wk wv wo w1 w2 w3 */
+    int shp[7][2] = {{p->dim, p->dim}, {kv_dim, p->dim}, {kv_dim, p->dim}, {p->dim, p->dim},
+                     {p->hidden_dim, p->dim}, {p->dim, p->hidden_dim}, {p->hidden_dim, p->dim}};
+    size_t lb = 0;
+    for (int m = 0; m < 7; m++) lb += (size_t)shp[m][0] * 4 + (size_t)shp[m][0] * (shp[m][1] / 4);
+    if (lb != layer_bytes) { fprintf(stderr, "layer_bytes uyusmuyor (%u != %u)\n", (unsigned)layer_bytes, (unsigned)lb); return -3; }
+
+    // dosya ofsetleri (TERNARY_FORMAT)
+    size_t off = 256;
+    size_t off_att = off;  off += (size_t)L * p->dim * 4;
+    size_t off_ffn = off;  off += (size_t)L * p->dim * 4;
+    size_t off_fin = off;  off += (size_t)p->dim * 4;
+    size_t off_eq = off;   off += (size_t)p->vocab_size * p->dim;
+    size_t off_es = off;   off += (size_t)p->vocab_size * 4;
+    size_t off_layers = off; off += (size_t)L * lb;
+    size_t off_cq = 0, off_cs = 0;
+    if (!shared) { off_cq = off; off += (size_t)p->vocab_size * p->dim; off_cs = off; off += (size_t)p->vocab_size * 4; }
+    size_t need = off;
+    if (need > size) {
+        fprintf(stderr, "model eksik: %u bayt gerekli, %u var\n", (unsigned)need, (unsigned)size);
+        return -4;
+    }
+    t->data_size = need;
+    t->layers_off = off_layers;
+    t->layer_bytes = lb;
+
+    t->file_seq_len = p->seq_len;
+    if (o->seq_len_cap > 0 && o->seq_len_cap < p->seq_len) p->seq_len = o->seq_len_cap;
+    if (malloc_run_state_ternary(&t->state, p) != 0) { free_transformer(t); return -5; }
+
+    // PSRAM'e ne kadar kopyalanacak? Ya hepsi, ya da katman sinirinda biten en uzun on ek:
+    // [baslik+normlar+embedding+ilk k katman] PSRAM'de, kalan katmanlar kaynakta (flash mmap).
+    size_t limit = o->copy_limit;
+    if (o->copy_reserve) {
+        size_t fb = llm_large_free_block();
+        size_t avail = fb > o->copy_reserve ? fb - o->copy_reserve : 0;
+        if (avail < limit) limit = avail;
+    }
+    size_t n_copy = 0;
+    if (limit >= need) n_copy = need;
+    else
+        for (int k = L; k >= 0; k--) {
+            size_t b = off_layers + (size_t)k * lb;
+            if (b <= limit) { n_copy = b; break; }
+        }
+    unsigned char *cp = NULL;
+    if (n_copy) {
+        cp = llm_alloc_large(n_copy);
+        if (!cp) { fprintf(stderr, "uyari: %u bayt kopya ayrilamadi, kaynaktan okunacak\n", (unsigned)n_copy); n_copy = 0; }
+        else { memcpy(cp, h, n_copy); t->owned_data = cp; }
+    }
+    t->copied_bytes = n_copy;
+#define AT(o_) ((o_) < n_copy ? cp + (o_) : h + (o_))
+
+    TernaryWeights *w = &t->tw;
+    w->rms_att_weight = (const float *)AT(off_att);
+    w->rms_ffn_weight = (const float *)AT(off_ffn);
+    w->rms_final_weight = (const float *)AT(off_fin);
+    w->emb.q = (const int8_t *)AT(off_eq);
+    w->emb.s = (const float *)AT(off_es);
+    if (shared) w->cls = w->emb;
+    else { w->cls.q = (const int8_t *)AT(off_cq); w->cls.s = (const float *)AT(off_cs); }
+
+    t->tt_all = malloc(7 * (size_t)L * sizeof(TernaryTensor));
+    if (!t->tt_all) { free_transformer(t); return -5; }
+    TernaryTensor **mats[7] = {&w->wq, &w->wk, &w->wv, &w->wo, &w->w1, &w->w2, &w->w3};
+    for (int m = 0; m < 7; m++) *mats[m] = t->tt_all + (size_t)m * L;
+    long n_bad = 0;
+    for (int l = 0; l < L; l++) {
+        size_t lo = off_layers + (size_t)l * lb;
+        for (int m = 0; m < 7; m++) {
+            TernaryTensor *tt = *mats[m] + l;
+            size_t nb = (size_t)shp[m][0] * (shp[m][1] / 4);
+            tt->s = (const float *)AT(lo); lo += (size_t)shp[m][0] * 4;
+            tt->p = (const uint8_t *)AT(lo); lo += nb;
+            // gecersiz kod (11b): bir 2-bit alanin iki biti de 1 mi?
+            for (size_t i = 0; i < nb; i++) n_bad += ((tt->p[i] & (tt->p[i] >> 1)) & 0x55) != 0;
+        }
+    }
+#undef AT
+    if (n_bad) { fprintf(stderr, "%ld baytta gecersiz trit kodu (11b)\n", n_bad); free_transformer(t); return -8; }
+    init_trit_lut();
+    // RoPE frekanslari bir kez (HF: inv_freq = 1 / theta^(2j/head_size), fp32)
+    for (int j = 0; j < head_size / 2; j++)
+        t->state.inv_freq[j] = 1.0f / powf(t->rope_theta, (float)(2 * j) / (float)head_size);
+    return 0;
+}
+
+static void rmsnorm_eps(float *o, const float *x, const float *weight, int size, float eps) {
+    float ss = 0.0f;
+    for (int j = 0; j < size; j++) ss += x[j] * x[j];
+    ss /= size;
+    ss += eps;
+    ss = 1.0f / sqrtf(ss);
+    for (int j = 0; j < size; j++) o[j] = weight[j] * (ss * x[j]);
+}
+
+// Token basi int8 aktivasyon: x_s = max(max|x|/127, eps); q = clamp(rint(x/x_s)).
+// rintf = yarim -> cift (torch.round ile ayni); 1/x_s ile carpma DEGIL, bolme (runt.c).
+static float quantize_act(int8_t *q, const float *x, int n, float eps) {
+    float amax = 0.0f;
+    for (int i = 0; i < n; i++) { float a = fabsf(x[i]); if (a > amax) amax = a; }
+    float s = amax / 127.0f;
+    if (s < eps) s = eps;
+    for (int i = 0; i < n; i++) {
+        float v = rintf(x[i] / s);
+        if (v > 127.0f) v = 127.0f;
+        if (v < -128.0f) v = -128.0f;
+        q[i] = (int8_t)v;
+    }
+    return s;
+}
+
+#if LLM_TERNARY_KERNEL == 1
+// TMAC tablosu: her 4'lu aktivasyon grubu g icin, bir agirlik baytinin alabilecegi 256
+// degerin hepsinin kismi toplamini onceden hesapla:
+//   tbl[g][b] = sum_k X_q[4g+k] * (((b >> 2k) & 3) - 1)
+// Ikiye bolerek: b = lo | hi<<4, lo = c0|c1<<2 (x0,x1), hi = c2|c3<<2 (x2,x3)
+//   tbl[g][b] = LO[lo] + HI[hi]   (16 + 16 cift toplami, sonra 256 toplama)
+// |deger| <= 4*2*128 = 1024 -> int16 yeter. Maliyet n/4*~290 islem; tablo bir kez kurulur,
+// ayni girdiyi paylasan tum matrislerde (q,k,v / w1,w3) yeniden kullanilir.
+static void tmac_build(int16_t *tbl, const int8_t *xq, int n) {
+    for (int g = 0; g < n / 4; g++) {
+        const int8_t *x = xq + 4 * g;
+        int16_t lo[16], hi[16];
+        for (int c1 = 0; c1 < 4; c1++)
+            for (int c0 = 0; c0 < 4; c0++) {
+                lo[c0 | (c1 << 2)] = (int16_t)((c0 - 1) * x[0] + (c1 - 1) * x[1]);
+                hi[c0 | (c1 << 2)] = (int16_t)((c0 - 1) * x[2] + (c1 - 1) * x[3]);
+            }
+        int16_t *tg = tbl + (size_t)g * 256;
+        for (int hh = 0; hh < 16; hh++) {
+            int16_t hv = hi[hh];
+            int16_t *dst = tg + (hh << 4);
+            for (int l = 0; l < 16; l++) dst[l] = (int16_t)(lo[l] + hv);
+        }
+    }
+}
+
+// y_i = (float)acc_i * (x_s * w_s[i]),  acc_i = sum_g tbl[g][row_i[g]]
+// Ic dongu: 4 bayt (=16 agirlik) tek 32-bit okumayla; bayt basina 1 tablo okuma + 1 toplama.
+// 4 ayri toplayici (bagimlilik zinciri kisa); tamsayi oldugu icin sira serbest.
+static void matmul_ternary(float *xout, const int16_t *tbl, float xs, const TernaryTensor *w, int n, int d) {
+    int nb = n / 4; // satir basi bayt (n % 16 == 0 -> nb % 4 == 0)
+    for (int i = 0; i < d; i++) {
+        const uint8_t *row = w->p + (size_t)i * nb;
+        const int16_t *tb = tbl;
+        int32_t a0 = 0, a1 = 0, a2 = 0, a3 = 0;
+        for (int b = 0; b < nb; b += 4, tb += 1024) {
+            uint32_t wv;
+            memcpy(&wv, row + b, 4); // little-endian: bayt b -> bitler 0..7
+            a0 += tb[wv & 0xff];
+            a1 += tb[256 + ((wv >> 8) & 0xff)];
+            a2 += tb[512 + ((wv >> 16) & 0xff)];
+            a3 += tb[768 + (wv >> 24)];
+        }
+        xout[i] = (float)(a0 + a1 + a2 + a3) * (xs * w->s[i]);
+    }
+}
+#else
+// LUT4: bayt -> 4 trit (TRIT_LUT), 4 carp-topla (runt.c RUNT_MATMUL=0)
+static void matmul_ternary(float *xout, const int8_t *xq, float xs, const TernaryTensor *w, int n, int d) {
+    int nb = n / 4;
+    for (int i = 0; i < d; i++) {
+        const uint8_t *row = w->p + (size_t)i * nb;
+        int32_t acc = 0;
+        for (int b = 0; b < nb; b++) {
+            const int8_t *tr = TRIT_LUT[row[b]];
+            const int8_t *x = xq + 4 * b;
+            acc += (int32_t)x[0] * tr[0] + (int32_t)x[1] * tr[1] + (int32_t)x[2] * tr[2] + (int32_t)x[3] * tr[3];
+        }
+        xout[i] = (float)acc * (xs * w->s[i]);
+    }
+}
+#endif
+
+// act_quant = 0: fp32 aktivasyon x ternary, sonra * w_s (runt.c matmul_ternary_f32, ayni sira)
+static void matmul_ternary_f32(float *xout, const float *x, const TernaryTensor *w, int n, int d) {
+    int nb = n / 4;
+    for (int i = 0; i < d; i++) {
+        const uint8_t *row = w->p + (size_t)i * nb;
+        float acc = 0.0f;
+        for (int b = 0; b < nb; b++) {
+            const int8_t *tr = TRIT_LUT[row[b]];
+            for (int k = 0; k < 4; k++) acc += tr[k] * x[4 * b + k];
+        }
+        xout[i] = acc * w->s[i];
+    }
+}
+
+// BitLinear girdisi: x bir kez int8'e cevrilir (+ TMAC tablosu kurulur); ayni girdiyi
+// paylasan matrisler (q,k,v ve w1,w3) icin tekrar edilmez.
+typedef struct { const float *x; float xs; } ActIn;
+
+static ActIn act_in(Transformer *t, const float *x, int n) {
+    ActIn a = {x, 0.0f};
+    if (t->act_quant) {
+        a.xs = quantize_act(t->state.xq, x, n, t->act_eps);
+#if LLM_TERNARY_KERNEL == 1
+        tmac_build(t->state.tmac, t->state.xq, n);
+#endif
+    }
+    return a;
+}
+
+static void bitlinear(Transformer *t, float *out, ActIn a, const TernaryTensor *w, int n, int d) {
+    if (t->act_quant) {
+#if LLM_TERNARY_KERNEL == 1
+        matmul_ternary(out, t->state.tmac, a.xs, w, n, d);
+#else
+        matmul_ternary(out, t->state.xq, a.xs, w, n, d);
+#endif
+    } else {
+        matmul_ternary_f32(out, a.x, w, n, d);
+    }
+}
+
+// siniflandirici (int8 embedding, fp32 aktivasyon): logits[v] = s[v] * sum_j x[j]*q[v][j]
+static void classifier(float *logits, const float *x, const RowInt8 *w, int dim, int vocab) {
+    for (int v = 0; v < vocab; v++) {
+        const int8_t *q = w->q + (size_t)v * dim;
+        float acc = 0.0f;
+        for (int j = 0; j < dim; j++) acc += x[j] * (float)q[j];
+        logits[v] = acc * w->s[v];
+    }
+}
+
+static float *forward_ternary(Transformer *t, int token, int pos) {
+    Config *p = &t->config;
+    TernaryWeights *w = &t->tw;
+    RunState *s = &t->state;
+    float *x = s->x;
+    int dim = p->dim;
+    int kv_dim = (p->dim * p->n_kv_heads) / p->n_heads;
+    int kv_mul = p->n_heads / p->n_kv_heads;
+    int hidden_dim = p->hidden_dim;
+    int head_size = dim / p->n_heads;
+    float eps = t->norm_eps;
+
+    // embedding satiri: x = q[token] * s[token] (int8 -> fp32)
+    {
+        const int8_t *q = w->emb.q + (size_t)token * dim;
+        float sc = w->emb.s[token];
+        for (int i = 0; i < dim; i++) x[i] = (float)q[i] * sc;
+    }
+    // bu pozisyonun RoPE cos/sin'i: tum katmanlar ve head'ler icin bir kez
+    for (int j = 0; j < head_size / 2; j++) {
+        float ang = (float)pos * s->inv_freq[j];
+        s->rope_cs[2 * j] = cosf(ang);
+        s->rope_cs[2 * j + 1] = sinf(ang);
+    }
+
+    for (int l = 0; l < p->n_layers; l++) {
+        rmsnorm_eps(s->xb, x, w->rms_att_weight + (size_t)l * dim, dim, eps);
+        ActIn a = act_in(t, s->xb, dim);
+        bitlinear(t, s->q, a, w->wq + l, dim, dim);
+        bitlinear(t, s->kbuf, a, w->wk + l, dim, kv_dim);
+        bitlinear(t, s->vbuf, a, w->wv + l, dim, kv_dim);
+
+        // RoPE (ardisik ciftler; export q/k satirlarini buna gore permute etti)
+        for (int i = 0; i < dim; i += 2) {
+            int j = (i % head_size) / 2;
+            float fcr = s->rope_cs[2 * j], fci = s->rope_cs[2 * j + 1];
+            int rotn = i < kv_dim ? 2 : 1;
+            for (int v = 0; v < rotn; v++) {
+                float *vec = v == 0 ? s->q : s->kbuf;
+                float v0 = vec[i], v1 = vec[i + 1];
+                vec[i] = v0 * fcr - v1 * fci;
+                vec[i + 1] = v0 * fci + v1 * fcr;
+            }
+        }
+
+        size_t loff = (size_t)l * p->seq_len * kv_dim;
+        memcpy(s->key_cache + loff + (size_t)pos * kv_dim, s->kbuf, kv_dim * sizeof(float));
+        memcpy(s->value_cache + loff + (size_t)pos * kv_dim, s->vbuf, kv_dim * sizeof(float));
+
+        for (int h = 0; h < p->n_heads; h++) {
+            float *q = s->q + h * head_size;
+            float *att = s->att + h * p->seq_len;
+            for (int tt = 0; tt <= pos; tt++) {
+                float *k = s->key_cache + loff + (size_t)tt * kv_dim + (h / kv_mul) * head_size;
+                float score = 0.0f;
+                for (int i = 0; i < head_size; i++) score += q[i] * k[i];
+                att[tt] = score / sqrtf((float)head_size);
+            }
+            softmax(att, pos + 1);
+            float *xb = s->xb + h * head_size;
+            memset(xb, 0, head_size * sizeof(float));
+            for (int tt = 0; tt <= pos; tt++) {
+                float *v = s->value_cache + loff + (size_t)tt * kv_dim + (h / kv_mul) * head_size;
+                float aw = att[tt];
+                for (int i = 0; i < head_size; i++) xb[i] += aw * v[i];
+            }
+        }
+
+        bitlinear(t, s->xb2, act_in(t, s->xb, dim), w->wo + l, dim, dim);
+        for (int i = 0; i < dim; i++) x[i] += s->xb2[i];
+
+        rmsnorm_eps(s->xb, x, w->rms_ffn_weight + (size_t)l * dim, dim, eps);
+        a = act_in(t, s->xb, dim);
+        bitlinear(t, s->hb, a, w->w1 + l, dim, hidden_dim);
+        bitlinear(t, s->hb2, a, w->w3 + l, dim, hidden_dim);
+        for (int i = 0; i < hidden_dim; i++) {
+            float val = s->hb[i];
+            val *= (1.0f / (1.0f + expf(-val)));
+            s->hb[i] = val * s->hb2[i];
+        }
+        bitlinear(t, s->xb, act_in(t, s->hb, hidden_dim), w->w2 + l, hidden_dim, dim);
+        for (int i = 0; i < dim; i++) x[i] += s->xb[i];
+    }
+
+    rmsnorm_eps(x, x, w->rms_final_weight, dim, eps);
+    classifier(s->logits, x, &w->cls, dim, p->vocab_size);
+    return s->logits;
+}
+
+float *forward(Transformer *t, int token, int pos) {
+    if (t->format == LLM_FMT_TERNARY) return forward_ternary(t, token, pos);
+    return forward_fp32(t, token, pos);
+}
+
+// ----------------------------------------------------------------------------
 // BPE tokenizer
 
 static int compare_tokens(const void *a, const void *b) {
@@ -374,8 +832,9 @@ int build_tokenizer_from_buffer(Tokenizer *t, const void *data, size_t size, int
     memcpy(&t->max_token_length, p, 4); p += 4;
     t->vocab = llm_alloc_large(vocab_size * sizeof(char *));
     t->vocab_scores = llm_alloc_large(vocab_size * sizeof(float));
+    t->lens = llm_alloc_large(vocab_size * sizeof(int));
     t->arena = llm_alloc_large(size + vocab_size); // string'ler + '\0'lar icin yeterli
-    if (!t->vocab || !t->vocab_scores || !t->arena) { free_tokenizer(t); return -2; }
+    if (!t->vocab || !t->vocab_scores || !t->lens || !t->arena) { free_tokenizer(t); return -2; }
     char *a = t->arena;
     for (int i = 0; i < vocab_size; i++) {
         int len;
@@ -386,6 +845,7 @@ int build_tokenizer_from_buffer(Tokenizer *t, const void *data, size_t size, int
         memcpy(a, p, len); p += len;
         a[len] = '\0';
         t->vocab[i] = a;
+        t->lens[i] = len;
         a += len + 1;
     }
     return 0;
@@ -402,8 +862,14 @@ int build_tokenizer_from_file(Tokenizer *t, const char *path, int vocab_size) {
 
 void free_tokenizer(Tokenizer *t) {
     llm_free(t->vocab); llm_free(t->vocab_scores);
-    llm_free(t->arena); llm_free(t->sorted_vocab);
-    t->vocab = NULL; t->vocab_scores = NULL; t->arena = NULL; t->sorted_vocab = NULL;
+    llm_free(t->arena); llm_free(t->sorted_vocab); llm_free(t->lens);
+    t->vocab = NULL; t->vocab_scores = NULL; t->arena = NULL; t->sorted_vocab = NULL; t->lens = NULL;
+}
+
+const char *decode_bytes(const Tokenizer *t, int token, int *len) {
+    if (token < 0 || token >= t->vocab_size) { *len = 0; return ""; }
+    *len = t->lens[token];
+    return t->vocab[token];
 }
 
 const char *decode(Tokenizer *t, int prev_token, int token) {
@@ -659,5 +1125,61 @@ int generate(Transformer *transformer, Tokenizer *tokenizer, Sampler *sampler, c
     stats->t_end_us = end;
     stats->tok_per_s = (pos > 1 && end > start) ? (pos - 1) / ((double)(end - start) / 1e6) : 0.0;
     free(prompt_tokens);
+    return 0;
+}
+
+// ----------------------------------------------------------------------------
+// Token id'leriyle uretim (export/c_ref/common.h generate() ile ayni durum makinesi)
+
+int generate_ids(Transformer *t, const Tokenizer *tok, const void *grammar, const int *prompt, int n_prompt,
+                 int steps, int stop_eos, int eos_id, int *gen, int *g_allowed, uint32_t *g_hash,
+                 llm_token_cb cb, void *user, GenIdsStats *st) {
+    const CGrammar *gr = grammar;
+    int vocab_size = t->config.vocab_size, seq_len = t->config.seq_len;
+    memset(st, 0, sizeof(*st));
+    if (n_prompt < 1) { fprintf(stderr, "bos prompt\n"); return -1; }
+    for (int i = 0; i < n_prompt; i++)
+        if (prompt[i] < 0 || prompt[i] >= vocab_size) { fprintf(stderr, "id %d vocab disi\n", prompt[i]); return -1; }
+    if (n_prompt + steps - 1 > seq_len) {
+        steps = seq_len - n_prompt + 1;
+        fprintf(stderr, "uyari: seq_len=%d, uretim %d token'a kisaltildi\n", seq_len, steps);
+    }
+    if (steps < 1) { fprintf(stderr, "uretilecek token yok\n"); return -2; }
+    st->n_prompt = n_prompt;
+    st->steps = steps;
+
+    int n_gen = 0, token = prompt[0];
+    int gstate = gr ? gr->start : 0;
+    int64_t t0 = llm_time_us(), t_first = t0;
+    for (int pos = 0;; pos++) {
+        int64_t f0 = llm_time_us();
+        float *logits = forward(t, token, pos);
+        st->t_forward_us += llm_time_us() - f0;
+        if (pos < n_prompt - 1) { token = prompt[pos + 1]; continue; } // prefill
+        if (n_gen == 0) t_first = llm_time_us();
+        if (gr && gstate != CG_DONE) {
+            int64_t tm = llm_time_us();
+            uint32_t hsh;
+            int n_ok = cg_mask_logits(gr, gstate, (unsigned char *const *)tok->vocab, tok->lens, vocab_size,
+                                      eos_id, logits, &hsh);
+            st->mask_us += (double)(llm_time_us() - tm);
+            if (g_allowed) g_allowed[st->n_masked] = n_ok;
+            if (g_hash) g_hash[st->n_masked] = hsh;
+            st->n_masked++;
+            if (n_ok == 0) { fprintf(stderr, "gramer: izinli token yok (durum %d)\n", gstate); st->grammar_fail = 1; break; }
+        }
+        token = sample_argmax(logits, vocab_size); // esitlikte kucuk id (torch.argmax / common.h ile ayni)
+        gen[n_gen++] = token;
+        if (cb) { int len; const char *pc = decode_bytes(tok, token, &len); (void)len; cb(token, pc, user); }
+        if (gr && gstate != CG_DONE)
+            gstate = cg_advance(gr, gstate, token, (unsigned char *const *)tok->vocab, tok->lens, eos_id);
+        if (n_gen >= steps) break;
+        if (stop_eos && token == eos_id) break;
+    }
+    int64_t t1 = llm_time_us();
+    st->n_gen = n_gen;
+    st->t_prefill_us = t_first - t0;
+    st->t_gen_us = t1 - t_first;
+    st->tok_per_s = (n_gen > 1 && t1 > t_first) ? (n_gen - 1) / ((double)(t1 - t_first) / 1e6) : 0.0;
     return 0;
 }

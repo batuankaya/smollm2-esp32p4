@@ -2,8 +2,10 @@
 # Name,     Type, SubType, Offset,   Size,  Flags
 nvs,        data, nvs,     0x9000,   0x6000,
 phy_init,   data, phy,     0xf000,   0x1000,
-# Uygulama: 8 MB. Gomulu kucuk modeller (stories260K ~1 MB) bunun icinde.
-factory,    app,  factory, 0x10000,  8M,
-# Ileride buyuk model icin ham veri bolumu (esp_partition_mmap ile okunabilir).
-# Su an kod tarafindan kullanilmiyor; buyuk modeller microSD'den okunuyor.
-model,      data, 0x40,    ,         23M,
+# Uygulama: 2 MB. Gomulu stories260K (~1 MB) ya da ternary modda tokenizer + gramer +
+# prompt id'leri (~0.3 MB) bunun icinde.
+factory,    app,  factory, 0x10000,  2M,
+# Model bolumu (0x210000, ~29.9 MiB): ternary v3 model buraya ham olarak yazilir
+# (idf.py -p COMx model-flash) ve esp_partition_mmap ile okunur. 64 KB hizali (MMU sayfasi).
+# Hat A 8k x 24 (25.4 MiB) ve 16k x 20/24 dosyalari sigar.
+model,      data, 0x40,    0x210000, 0x1DF0000,

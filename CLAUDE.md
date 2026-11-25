@@ -43,6 +43,12 @@ Derin öğrenme dersi projesi. Hazır bir dil modelini (SmolLM2-135M-Instruct) v
   - Kart karşılaştırması: `.\idf.ps1 compare -Port COMx` (reset + log + PC beklenen çıktısıyla token farkı) ya da `python test/capture_serial.py` + `python test/compare_tokens.py`
   - SD kart modu: `idf.py -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.sdcard" build`; çip v1.x çıkarsa `sdkconfig.defaults.rev1` ile temiz derleme
   - PC beklenen çıktısı: `bash firmware/llm_p4/test/make_expected.sh`
+  - Ternary v3 (hat A 8k×24) kartta — model flash'taki `model` bölümünde (0x210000, mmap; sığdığı kadar PSRAM'e kopyalanır), tokenizer/gramer/prompt id'leri imaja gömülü, seq_len üst sınırı 128:
+    1. PC kontrolü + kart dosyaları: `bash firmware/llm_p4/test/make_expected.sh ternary` (= `test/check_ternary_pc.py`; firmware llm.c'si runt.exe ile bayt bayt → `results/esp_ternary_pc_check.csv`, `models/` + `test/expected_ternary.txt` yazar). Bellek: `python firmware/llm_p4/test/esp_mem_budget.py` → `results/esp_mem_budget.csv`
+    2. Derle (`firmware/llm_p4`): `idf.py -B build_t -D SDKCONFIG=sdkconfig.ternary -D "SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.defaults.ternary" build`
+    3. Modeli bölüme yaz (model değişince, ~25 MB): `idf.py -B build_t -p COMx model-flash`
+    4. Uygulama + bölüm tablosu: `idf.py -B build_t -p COMx flash` (bölüm tablosu değişti: factory 2M + model; ilk seferde şart)
+    5. Karşılaştır: `.\idf.ps1 compare -Port COMx -Expected test\expected_ternary.txt -Timeout 3600` (20 prompt × plain/grammar = 40 durum; `results/esp_compare.csv`). Kısa deneme: menuconfig `LLM_PROMPT_LIMIT`.
 
 ## Kurallar
 - Her ölçümü bir script `results/` altındaki bir CSV'ye yazar. Sonuç rakamlarını asla elle yazma ya da tahmin etme; her sonucu çalıştırdığın komut ve çıktısıyla göster.
