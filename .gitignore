@@ -23,7 +23,9 @@ logs/
 *.log
 .ipynb_checkpoints/
 .vscode/
-.claude/
+.claude/*
+!.claude/agents/
+.claude/settings.local.json
 
 # C referans derleme ciktilari
 export/c_ref/*.exe
