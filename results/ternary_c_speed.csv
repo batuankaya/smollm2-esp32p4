@@ -5,3 +5,4 @@ timestamp,format,program,variant,model_bin,file_MiB,threads,n_prompt,n_gen,repea
 2026-11-24T15:37:58,v3_ternary,runt,RUNT_MATMUL=1 (satiri int8'e ac + nokta carpim),ptq_A2_v16k_L30_row_t2.bin,35.1,1,27,64,3,48.31,48.09 48.31 48.72,0.530,"AMD64 Family 25 Model 97 Stepping 2, AuthenticAMD"
 2026-11-24T15:38:14,v3_ternary,runt_lut,RUNT_MATMUL=0 (LUT + 4 carp-topla),ptq_A2_v8k_L20_row_t2.bin,21.89,1,27,64,3,29.67,29.67 29.69 29.34,0.900,"AMD64 Family 25 Model 97 Stepping 2, AuthenticAMD"
 2026-11-24T15:38:14,v3_ternary,runt_lut,RUNT_MATMUL=0 (LUT + 4 carp-topla),ptq_A2_v16k_L30_row_t2.bin,35.1,1,27,64,3,19.31,19.08 19.42 19.31,1.380,"AMD64 Family 25 Model 97 Stepping 2, AuthenticAMD"
+2026-11-25T12:23:33,v3_ternary,runt,RUNT_MATMUL=1 (satiri int8'e ac + nokta carpim),QA_v8k_L24_t2.bin,25.36,1,27,64,3,67.96,68.78 64.81 67.96,0.380,"AMD64 Family 25 Model 97 Stepping 2, AuthenticAMD"

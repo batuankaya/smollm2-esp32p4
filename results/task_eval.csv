@@ -58,3 +58,10 @@ timestamp,tag,model,test,n,json_valid,schema_valid,exact_match,intent_acc,slot_f
 2026-11-25T06:22:50,qat_QA_v8k_L24,C:\dl_proje\checkpoints/qat/QA_v8k_L24\best,data/commands/test_draft.jsonl,206,1.0000,0.9951,0.8689,0.9660,0.9107,0.9138,0.9075,0.9167,24,fp32,32,64,9.7
 2026-11-25T06:39:52,qat_QA_v16k_L20,C:\dl_proje\checkpoints/qat/QA_v16k_L20\best,data/commands/test_draft.jsonl,206,1.0000,0.9903,0.8641,0.9660,0.9215,0.9184,0.9247,0.9167,24,fp32,32,64,7.9
 2026-11-25T06:52:34,qat_QA_v8k_L20,C:\dl_proje\checkpoints/qat/QA_v8k_L20\best,data/commands/test_draft.jsonl,206,1.0000,0.9903,0.8544,0.9757,0.9125,0.9141,0.9110,0.9583,24,fp32,32,64,8.2
+2026-11-25T11:26:17,qat_QA_v8k_L24_constrained,checkpoints/qat/QA_v8k_L24/best,data/commands/test_draft.jsonl,206,1.0000,1.0000,0.8689,0.9660,0.9088,0.9135,0.9041,0.9167,24,fp32,16,64,23.2
+2026-11-25T11:34:38,qat_QA_v8k_L24_constrained,checkpoints/qat/QA_v8k_L24/best,data/commands/test_draft.jsonl,206,1.0000,1.0000,0.8689,0.9660,0.9088,0.9135,0.9041,0.9167,24,fp32,16,64,22.7
+2026-11-25T11:42:27,qat_QA_v16k_L20_constrained,checkpoints/qat/QA_v16k_L20/best,data/commands/test_draft.jsonl,206,1.0000,1.0000,0.8641,0.9660,0.9162,0.9147,0.9178,0.9167,24,fp32,16,64,24.7
+2026-11-25T11:49:41,qat_QA_v8k_L20_constrained,checkpoints/qat/QA_v8k_L20/best,data/commands/test_draft.jsonl,206,1.0000,1.0000,0.8544,0.9757,0.9125,0.9141,0.9110,0.9583,24,fp32,16,64,20.3
+2026-11-25T11:59:01,qat_QA_v16k_L24_constrained,checkpoints/qat/QA_v16k_L24/best,data/commands/test_draft.jsonl,206,1.0000,1.0000,0.8495,0.9466,0.8991,0.8976,0.9007,0.9583,24,fp32,16,64,28.2
+2026-11-25T12:09:45,qat_QA_v8k_L30_constrained,checkpoints/qat/QA_v8k_L30/best,data/commands/test_draft.jsonl,206,1.0000,1.0000,0.8592,0.9612,0.9157,0.9204,0.9110,0.9583,24,fp32,16,64,30.5
+2026-11-25T12:20:43,qat_QA_v16k_L30_constrained,checkpoints/qat/QA_v16k_L30/best,data/commands/test_draft.jsonl,206,1.0000,1.0000,0.8398,0.9709,0.8988,0.9003,0.8973,1.0000,24,fp32,16,64,32.4

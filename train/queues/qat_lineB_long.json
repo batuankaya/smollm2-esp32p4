@@ -1,0 +1,43 @@
+{
+  "_comment": "Hat B uzun QAT denemesi: 100M token QAT'ta val bpb hâlâ düşüyordu (QB_v16k_L30: 1.458@2000 → 1.406@3052). ESP'ye sığan 8k×24 için 300M token. Başlat/devam: python train/run_queue.py train/queues/qat_lineB_long.json",
+  "defaults": {
+    "teacher_A": "checkpoints/sft/smol360_v2",
+    "teacher_B": "HuggingFaceTB/SmolLM2-360M",
+    "args": {
+      "student_transform": "ternary",
+      "ternary_scale": "row",
+      "act_quant": "int8",
+      "qat_ramp_steps": 0,
+      "alpha": 0.5,
+      "temperature": 2.0,
+      "save_every": 200,
+      "log_every": 20
+    },
+    "args_B": {
+      "batch_size": 4,
+      "grad_accum": 8,
+      "seq_len": 1024,
+      "lr": 0.0005,
+      "max_tokens": 300000000,
+      "eval_every": 500,
+      "patience": 6,
+      "val_bpb_tokens": 65536
+    },
+    "eval_args": {
+      "dtype": "fp32",
+      "out": "results/qat_bpb.csv"
+    },
+    "tag_prefix": "qat_",
+    "summary_csv": "results/qat_queue.csv",
+    "max_retries": 1,
+    "delete_states": true
+  },
+  "candidates": [
+    {
+      "name": "QB_v8k_L24_300M",
+      "line": "B",
+      "student": "checkpoints/distill/B_v8k_L24/best",
+      "out": "checkpoints/qat/QB_v8k_L24_300M"
+    }
+  ]
+}
