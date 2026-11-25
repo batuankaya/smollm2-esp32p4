@@ -99,6 +99,32 @@ menu "LLM (llama2.c) ayarlari"
             bool "LUT4: bayt -> 4 trit tablosu + 4 carp-topla"
     endchoice
 
+    config LLM_CORES
+        int "Cikarimda kullanilacak cekirdek sayisi (1 ya da 2)"
+        range 1 2
+        default 2
+        help
+            2: ternary matris-vektor carpimlarinin cikti satirlari, siniflandirici satirlari,
+            TMAC tablo gruplari ve attention head'leri cekirdek 0 ile cekirdek 1'e (kalici,
+            cekirdege sabit isci gorevi) bolunur. Her satiri tek cekirdek, ayni kodla hesaplar;
+            sonuc 1 cekirdekle bit-bit aynidir. rmsnorm/softmax/aktivasyon max'i bolunmez.
+            FREERTOS_UNICORE acikken 1'e duser.
+
+    config LLM_CORE_BENCH
+        bool "Basta ilk prompt'la 1 ve 2 cekirdek hiz karsilastirmasi (LLM_BENCH satirlari)"
+        depends on LLM_CORES = 2 && LLM_MODEL_SOURCE_PARTITION
+        default y
+        help
+            Prompt setinden once ilk prompt 1 cekirdek ve 2 cekirdekle (gramersiz, EOS'ta
+            durmadan LLM_CORE_BENCH_TOKENS token) uretilir; tok/s, hizlanma ve token'larin
+            ayni olup olmadigi LLM_BENCH satirlarina yazilir. LLM_TOKENS yazilmaz, yani
+            compare akisi (expected_ternary.txt) etkilenmez.
+
+    config LLM_CORE_BENCH_TOKENS
+        int "Hiz karsilastirmasinda uretilecek token"
+        depends on LLM_CORE_BENCH
+        default 24
+
     config LLM_EMBED_COPY_TO_PSRAM
         bool "Gomulu modeli PSRAM'e kopyala"
         depends on LLM_MODEL_SOURCE_EMBEDDED

@@ -3,7 +3,7 @@
 # tokenizer=tokenizer.bin sha256=44dc75ebbecca10530009c8eabdd7694eec05df8af253f1bad8b70045a1aba45
 # grammar=grammar_v2.bin sha256=76a4f34957edabea411fcb3111d00045caeb01e03bda38b71ed7a0eff7a0b06f
 # prompts=models/prompts_v8k.txt (20 prompt) n=48 eos=2 stop_eos=1 modlar=plain,grammar seq_cap=128
-# uretim: python firmware/llm_p4/test/check_ternary_pc.py (2026-11-25T12:35:32)
+# uretim: python firmware/llm_p4/test/check_ternary_pc.py (2026-11-25T14:11:23)
 LLM_CASE: 0 plain
 LLM_TOKENS: 1 7055 198 8126 260 3446 288 7895 30 2 198 1 3879 198 71 572 546 610 417 216 38 42 35 32 7662 2 198 1 517 7018 198 8148 587 293 8007 1594 79 272 986 7698 8163 1772 8148 2210 8007 32 38 42 35 32 18 7833 2
 LLM_CASE: 0 grammar

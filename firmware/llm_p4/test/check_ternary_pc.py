@@ -58,11 +58,12 @@ def find_cc():
     return p if os.path.exists(p) else "gcc"
 
 
-def build_host(cc, kernel, out):
+def build_host(cc, kernel, out, cores=1, threads=1):
     src = [os.path.join(HERE, "host_ternary.c"), os.path.join(FW, "main/llm.c"), os.path.join(FW, "main/constrained.c")]
     # ESP ile ayni: -O2 -ffp-contract=off (FMA birlestirme yok), -ffast-math YOK
     cmd = [cc, "-O2", "-ffp-contract=off", "-std=gnu11", "-Wall", "-Wextra", f"-DLLM_TERNARY_KERNEL={kernel}",
-           "-o", out] + src + ["-lm"]
+           f"-DLLM_CORES={cores}", f"-DLLM_HOST_THREADS={threads}"] + (["-pthread"] if cores > 1 and threads else []) \
+        + ["-o", out] + src + ["-lm"]
     env = dict(os.environ, PATH=os.path.dirname(cc) + os.pathsep + os.environ.get("PATH", "")) if os.path.isabs(cc) else None
     r = subprocess.run(cmd, capture_output=True, text=True, env=env)
     if r.returncode != 0 or r.stderr.strip():
@@ -129,13 +130,20 @@ def main():
     cc = find_cc()
     hosts = {}
     warn = {}
-    for name, k in (("tmac", 1), ("lut4", 0)):
+    # 1 cekirdek; 2 cekirdek (ESP varsayilani, ikinci cekirdek = pthread); 2 cekirdek sirali emulasyon
+    # (iki yari ayni is parcaciginda, once ust yari): satir bolmenin sonucu degistirmedigini gosterir.
+    for name, k, cores, th in (("tmac", 1, 1, 1), ("lut4", 0, 1, 1), ("tmac_2c", 1, 2, 1), ("lut4_2c", 0, 2, 1),
+                               ("tmac_2c_seq", 1, 2, 0)):
         hosts[name] = os.path.join(out_dir, f"host_ternary_{name}{EXE}")
-        warn[name] = build_host(cc, k, hosts[name])
+        warn[name] = build_host(cc, k, hosts[name], cores, th)
     # hibrit: katman sinirinda kismi kopya -> dosyanin yarisi kadar sinir
     hybrid_copy = os.path.getsize(args.bin) // 2
     variants = [("tmac", hosts["tmac"], []), ("tmac_hybrid", hosts["tmac"], ["-c", str(hybrid_copy), "-S", str(args.seq_cap)]),
-                ("lut4", hosts["lut4"], [])]
+                ("lut4", hosts["lut4"], []),
+                ("tmac_2c", hosts["tmac_2c"], []),
+                ("tmac_hybrid_2c", hosts["tmac_2c"], ["-c", str(hybrid_copy), "-S", str(args.seq_cap)]),
+                ("lut4_2c", hosts["lut4_2c"], []),
+                ("tmac_2c_seq", hosts["tmac_2c_seq"], [])]
 
     rows, expected_cases = [], []
     stamp = datetime.now().isoformat(timespec="seconds")
@@ -174,7 +182,7 @@ def main():
                                  if mode == "grammar" else "",
                                  host_args=" ".join(vargs), compiler=os.path.basename(cc),
                                  cflags="-O2 -ffp-contract=off", identical=ok))
-                print(f"{'OK  ' if ok else 'FARK'} #{i:2d} {mode:7s} {vname:11s} gen={len(gen):2d} "
+                print(f"{'OK  ' if ok else 'FARK'} #{i:2d} {mode:7s} {vname:14s} gen={len(gen):2d} "
                       f"{text[:40]!r}" + ("" if ok else f" ilk fark {mism}"))
 
     os.makedirs(os.path.dirname(args.out), exist_ok=True)
@@ -186,7 +194,7 @@ def main():
         w.writerows(rows)
     for vname, _, _ in variants:
         rr = [r for r in rows if r["variant"] == vname]
-        print(f"{vname:11s}: {sum(r['identical'] for r in rr)}/{len(rr)} bayt bayt ayni "
+        print(f"{vname:14s}: {sum(r['identical'] for r in rr)}/{len(rr)} bayt bayt ayni "
               f"(plain {sum(r['identical'] for r in rr if r['mode'] == 'plain')}/{len(texts)}, "
               f"grammar {sum(r['identical'] for r in rr if r['mode'] == 'grammar')}/{len(texts)})")
     print(f"yazildi: {args.out}")

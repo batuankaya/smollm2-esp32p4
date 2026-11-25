@@ -189,6 +189,21 @@ int  build_transformer_from_file(Transformer *t, const char *path);
 int  build_transformer_ex(Transformer *t, const void *data, size_t size, const LoadOpts *o);
 const char *llm_format_name(const Transformer *t);
 const char *llm_ternary_kernel_name(void);
+
+// 2 cekirdek (ternary yolu): matris-vektor cikti satirlari, siniflandirici satirlari, TMAC
+// tablo gruplari ve attention head'leri cekirdek 0 / cekirdek 1 (kalici isci gorevi) arasinda
+// bolunur. Sonuc cekirdek sayisindan bagimsiz, bit-bit aynidir. Derleme ust siniri:
+// ESP'de CONFIG_LLM_CORES, PC'de -DLLM_CORES=2. llm_set_cores ile calisirken 1'e inilebilir.
+typedef struct {
+    int64_t par_us;       // bolunebilir bolgelerde (matvec, TMAC, attention, siniflandirici) gecen sure, cekirdek 0
+    int64_t wait_us;      // cekirdek 0'in kendi yarisini bitirip cekirdek 1'i bekledigi sure
+    int64_t core1_us;     // cekirdek 1 iscisinin toplam calisma suresi
+    uint32_t n_dispatch;  // cekirdek 1'e gonderilen is sayisi
+} LlmParStats;
+int  llm_cores_max(void);
+int  llm_get_cores(void);
+int  llm_set_cores(int n);           // 1..llm_cores_max(); donus: gecerli deger
+void llm_par_stats(LlmParStats *out); // birikimli sayaclar (fark alarak kullanin)
 void free_transformer(Transformer *t);
 
 int  build_tokenizer_from_buffer(Tokenizer *t, const void *data, size_t size, int vocab_size);
@@ -223,6 +238,9 @@ typedef struct {
     double tok_per_s;             // (n_gen-1) / uretim suresi (common.h tanimi)
     double mask_us;               // gramer maskesi toplam suresi
     int n_masked;
+    int cores;                    // kullanilan cekirdek sayisi (llm_get_cores)
+    int64_t t_par_us, t_wait_us, t_core1_us; // LlmParStats farki (bu cagri icin)
+    uint32_t n_dispatch;
 } GenIdsStats;
 
 // grammar: NULL ya da (const CGrammar *) (constrained.h). g_allowed/g_hash NULL olabilir.

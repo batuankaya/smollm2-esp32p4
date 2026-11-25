@@ -14,3 +14,6 @@ CONFIG_LLM_SEQ_LEN_CAP=128
 CONFIG_LLM_MAX_NEW=48
 CONFIG_LLM_EOS_ID=2
 CONFIG_LLM_TERNARY_KERNEL_TMAC=y
+# 2 cekirdek: matvec/siniflandirici/attention satirlari cekirdek 0 ve 1 arasinda (sonuc bit-bit ayni)
+CONFIG_LLM_CORES=2
+CONFIG_LLM_CORE_BENCH=y

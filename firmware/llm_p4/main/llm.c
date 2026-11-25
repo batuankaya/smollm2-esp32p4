@@ -605,6 +605,157 @@ static float quantize_act(int8_t *q, const float *x, int n, float eps) {
     return s;
 }
 
+// ----------------------------------------------------------------------------
+// 2 cekirdek: cikti satirlarini bolme (ESP32-P4'te 2 HP RISC-V cekirdegi)
+//
+// Is bolumu: bir matris-vektor carpiminin (ve siniflandiricinin, attention head'lerinin)
+// cikti satirlari [0, mid) cekirdek 0'da (cagiran gorev), [mid, n) cekirdek 1'de (kalici
+// isci gorevi) hesaplanir. Her satir HANGI cekirdekte olursa olsun AYNI fonksiyonla, ayni
+// sirayla hesaplanir; satirlar arasi toplama yoktur. Bu yuzden sonuc bit-bit aynidir.
+// Satirlar arasi indirgemeler (rmsnorm toplami, aktivasyon max'i, softmax, RoPE, artik
+// toplama, SwiGLU) BOLUNMEZ: cekirdek 0'da, tek basina, eskisi gibi calisir.
+//
+// Esitleme: cagiran is tanimini (fn, ctx, aralik) yazar, release cit + gorev bildirimi
+// (xTaskNotifyGive) ile isciyi uyandirir, kendi yarisini hesaplar, sonra iscinin "done"
+// bayragini acquire ile bekler (kisa donen bekleme). Isci isi bitirince sonuclari yazdiktan
+// SONRA done'u release ile yazar. ESP32-P4'te iki cekirdek L1 veri onbellegini, L2'yi ve
+// PSRAM onbellegini paylasir (donanim tutarli); citler derleyici/islemci yeniden siralamasini
+// engeller. Her is icin yeni gorev OLUSTURULMAZ.
+#ifndef LLM_CORES
+#if defined(ESP_PLATFORM) && defined(CONFIG_LLM_CORES) && !defined(CONFIG_FREERTOS_UNICORE)
+#define LLM_CORES CONFIG_LLM_CORES
+#else
+#define LLM_CORES 1
+#endif
+#endif
+// PC (test/host_ternary.c): LLM_CORES=2 iken 1 = gercek ikinci is parcacigi (pthread),
+// 0 = ayni is parcaciginda iki yari sirayla (once ust yari, sonra alt yari).
+#ifndef LLM_HOST_THREADS
+#define LLM_HOST_THREADS 1
+#endif
+// Bu konumdan kisa dizilerde attention'i bolmeye degmez (sonuc her durumda ayni)
+#define LLM_PAR_ATT_MIN_POS 8
+
+typedef void (*par_fn)(void *ctx, int i0, int i1);
+
+static int g_cores = LLM_CORES;
+static LlmParStats g_ps;
+
+int llm_cores_max(void) { return LLM_CORES; }
+int llm_get_cores(void) { return g_cores; }
+int llm_set_cores(int n) {
+    g_cores = n < 1 ? 1 : (n > LLM_CORES ? LLM_CORES : n);
+    return g_cores;
+}
+void llm_par_stats(LlmParStats *out) { *out = g_ps; }
+
+#if LLM_CORES > 1
+static struct {
+    par_fn fn;
+    void *ctx;
+    int i0, i1;
+    int64_t busy_us;          // iscinin toplam calisma suresi (cekirdek 1)
+    volatile uint32_t done;   // isci -> cagiran (release/acquire)
+    volatile uint32_t seq;    // cagiran -> isci (yalnizca PC is parcacigi)
+    int state;                // 0: kurulmadi, 1: hazir, -1: kurulamadi
+} g_w;
+
+static void worker_run(void) {
+    __atomic_thread_fence(__ATOMIC_ACQUIRE);
+    int64_t t0 = llm_time_us();
+    g_w.fn(g_w.ctx, g_w.i0, g_w.i1);
+    g_w.busy_us += llm_time_us() - t0;
+    __atomic_store_n(&g_w.done, 1, __ATOMIC_RELEASE);
+}
+
+#if defined(ESP_PLATFORM)
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+static TaskHandle_t g_worker;
+static void worker_main(void *arg) {
+    (void)arg;
+    for (;;) {
+        ulTaskNotifyTake(pdTRUE, portMAX_DELAY); // is gelene kadar uyur (IDLE1 calisabilir)
+        worker_run();
+    }
+}
+static int worker_ready(void) {
+    if (g_w.state == 0) {
+        // cagiranla ayni oncelik; cekirdek 1'e sabit, tek seferlik kurulum
+        BaseType_t ok = xTaskCreatePinnedToCore(worker_main, "llm_w1", 4096, NULL, uxTaskPriorityGet(NULL),
+                                                &g_worker, 1);
+        g_w.state = ok == pdPASS ? 1 : -1;
+        if (ok != pdPASS) fprintf(stderr, "llm: cekirdek 1 iscisi kurulamadi, tek cekirdek\n");
+    }
+    // cagiran cekirdek 1'deyse isciyle ayni cekirdegi paylasir: bolmenin anlami yok
+    return g_w.state == 1 && xPortGetCoreID() == 0;
+}
+static void worker_kick(void) { xTaskNotifyGive(g_worker); }
+static inline void cpu_relax(void) { __asm__ volatile("nop"); }
+#elif LLM_HOST_THREADS
+#include <pthread.h>
+#include <sched.h>
+static void *worker_main(void *arg) {
+    (void)arg;
+    uint32_t seen = 0;
+    for (;;) {
+        uint32_t s;
+        while ((s = __atomic_load_n(&g_w.seq, __ATOMIC_ACQUIRE)) == seen) sched_yield();
+        seen = s;
+        worker_run();
+    }
+    return NULL;
+}
+static int worker_ready(void) {
+    if (g_w.state == 0) {
+        pthread_t th;
+        g_w.state = pthread_create(&th, NULL, worker_main, NULL) == 0 ? 1 : -1;
+        if (g_w.state == 1) pthread_detach(th);
+    }
+    return g_w.state == 1;
+}
+static void worker_kick(void) { __atomic_add_fetch(&g_w.seq, 1, __ATOMIC_RELEASE); }
+static inline void cpu_relax(void) { sched_yield(); }
+#else
+// PC, is parcacigi yok: "isci" yarisini hemen, cagirandan ONCE calistir (sira bagimsizligini sinar)
+static int worker_ready(void) { return 1; }
+static void worker_kick(void) { worker_run(); }
+static inline void cpu_relax(void) {}
+#endif
+#endif // LLM_CORES > 1
+
+// fn(ctx, 0, n) ile ayni isi yapar; 2 cekirdekte [0,mid) burada, [mid,n) iscide.
+// align: bolme noktasi bu katta (64 bayt onbellek satiri paylasilmasin diye).
+// Cekirdek 1 gec uyandigi icin cekirdek 0 yukari yuvarlanmis yariyi alir.
+static void par_for(par_fn fn, void *ctx, int n, int align) {
+#if LLM_CORES > 1
+    if (g_cores > 1 && n >= 2 * align && worker_ready()) {
+        int mid = (n + 1) / 2;
+        mid = (mid + align - 1) / align * align;
+        if (mid >= n) { fn(ctx, 0, n); return; }
+        int64_t t0 = llm_time_us();
+        g_w.fn = fn; g_w.ctx = ctx; g_w.i0 = mid; g_w.i1 = n;
+        __atomic_store_n(&g_w.done, 0, __ATOMIC_RELAXED);
+        __atomic_thread_fence(__ATOMIC_RELEASE); // is tanimi + girdiler (TMAC tablosu, xq, x) isciye gorunur
+        worker_kick();
+        fn(ctx, 0, mid);
+        int64_t t1 = llm_time_us();
+        while (!__atomic_load_n(&g_w.done, __ATOMIC_ACQUIRE)) cpu_relax();
+        int64_t t2 = llm_time_us();
+        g_ps.par_us += t2 - t0;
+        g_ps.wait_us += t2 - t1;
+        g_ps.core1_us = g_w.busy_us;
+        g_ps.n_dispatch++;
+        return;
+    }
+#else
+    (void)align;
+#endif
+    int64_t t0 = llm_time_us();
+    fn(ctx, 0, n);
+    g_ps.par_us += llm_time_us() - t0;
+}
+
 #if LLM_TERNARY_KERNEL == 1
 // TMAC tablosu: her 4'lu aktivasyon grubu g icin, bir agirlik baytinin alabilecegi 256
 // degerin hepsinin kismi toplamini onceden hesapla:
@@ -613,8 +764,10 @@ static float quantize_act(int8_t *q, const float *x, int n, float eps) {
 //   tbl[g][b] = LO[lo] + HI[hi]   (16 + 16 cift toplami, sonra 256 toplama)
 // |deger| <= 4*2*128 = 1024 -> int16 yeter. Maliyet n/4*~290 islem; tablo bir kez kurulur,
 // ayni girdiyi paylasan tum matrislerde (q,k,v / w1,w3) yeniden kullanilir.
-static void tmac_build(int16_t *tbl, const int8_t *xq, int n) {
-    for (int g = 0; g < n / 4; g++) {
+// Gruplar birbirinden bagimsiz (tamsayi): 2 cekirdekte grup araligi bolunur, tablo
+// matris carpimlari baslamadan once TAMAMEN kurulmus olur (ayri par_for = bariyer).
+static void tmac_build_range(int16_t *tbl, const int8_t *xq, int g0, int g1) {
+    for (int g = g0; g < g1; g++) {
         const int8_t *x = xq + 4 * g;
         int16_t lo[16], hi[16];
         for (int c1 = 0; c1 < 4; c1++)
@@ -631,12 +784,19 @@ static void tmac_build(int16_t *tbl, const int8_t *xq, int n) {
     }
 }
 
-// y_i = (float)acc_i * (x_s * w_s[i]),  acc_i = sum_g tbl[g][row_i[g]]
+typedef struct { int16_t *tbl; const int8_t *xq; } TmacJob;
+static void tmac_job(void *c, int g0, int g1) {
+    TmacJob *j = c;
+    tmac_build_range(j->tbl, j->xq, g0, g1);
+}
+
+// y_i = (float)acc_i * (x_s * w_s[i]),  acc_i = sum_g tbl[g][row_i[g]]   (i in [i0, i1))
 // Ic dongu: 4 bayt (=16 agirlik) tek 32-bit okumayla; bayt basina 1 tablo okuma + 1 toplama.
 // 4 ayri toplayici (bagimlilik zinciri kisa); tamsayi oldugu icin sira serbest.
-static void matmul_ternary(float *xout, const int16_t *tbl, float xs, const TernaryTensor *w, int n, int d) {
+static void matmul_ternary(float *xout, const int16_t *tbl, float xs, const TernaryTensor *w, int n, int i0,
+                           int i1) {
     int nb = n / 4; // satir basi bayt (n % 16 == 0 -> nb % 4 == 0)
-    for (int i = 0; i < d; i++) {
+    for (int i = i0; i < i1; i++) {
         const uint8_t *row = w->p + (size_t)i * nb;
         const int16_t *tb = tbl;
         int32_t a0 = 0, a1 = 0, a2 = 0, a3 = 0;
@@ -653,9 +813,10 @@ static void matmul_ternary(float *xout, const int16_t *tbl, float xs, const Tern
 }
 #else
 // LUT4: bayt -> 4 trit (TRIT_LUT), 4 carp-topla (runt.c RUNT_MATMUL=0)
-static void matmul_ternary(float *xout, const int8_t *xq, float xs, const TernaryTensor *w, int n, int d) {
+static void matmul_ternary(float *xout, const int8_t *xq, float xs, const TernaryTensor *w, int n, int i0,
+                           int i1) {
     int nb = n / 4;
-    for (int i = 0; i < d; i++) {
+    for (int i = i0; i < i1; i++) {
         const uint8_t *row = w->p + (size_t)i * nb;
         int32_t acc = 0;
         for (int b = 0; b < nb; b++) {
@@ -668,10 +829,11 @@ static void matmul_ternary(float *xout, const int8_t *xq, float xs, const Ternar
 }
 #endif
 
-// act_quant = 0: fp32 aktivasyon x ternary, sonra * w_s (runt.c matmul_ternary_f32, ayni sira)
-static void matmul_ternary_f32(float *xout, const float *x, const TernaryTensor *w, int n, int d) {
+// act_quant = 0: fp32 aktivasyon x ternary, sonra * w_s (runt.c matmul_ternary_f32, ayni sira).
+// Satir ici float toplama sirasi satir basina sabit (j = 0..n-1); satirlar bolunebilir.
+static void matmul_ternary_f32(float *xout, const float *x, const TernaryTensor *w, int n, int i0, int i1) {
     int nb = n / 4;
-    for (int i = 0; i < d; i++) {
+    for (int i = i0; i < i1; i++) {
         const uint8_t *row = w->p + (size_t)i * nb;
         float acc = 0.0f;
         for (int b = 0; b < nb; b++) {
@@ -683,7 +845,8 @@ static void matmul_ternary_f32(float *xout, const float *x, const TernaryTensor 
 }
 
 // BitLinear girdisi: x bir kez int8'e cevrilir (+ TMAC tablosu kurulur); ayni girdiyi
-// paylasan matrisler (q,k,v ve w1,w3) icin tekrar edilmez.
+// paylasan matrisler (q,k,v ve w1,w3) icin tekrar edilmez. quantize_act (max|x| indirgemesi)
+// tek cekirdekte kalir; TMAC tablosu gruplara bolunerek 2 cekirdekte kurulur.
 typedef struct { const float *x; float xs; } ActIn;
 
 static ActIn act_in(Transformer *t, const float *x, int n) {
@@ -691,31 +854,92 @@ static ActIn act_in(Transformer *t, const float *x, int n) {
     if (t->act_quant) {
         a.xs = quantize_act(t->state.xq, x, n, t->act_eps);
 #if LLM_TERNARY_KERNEL == 1
-        tmac_build(t->state.tmac, t->state.xq, n);
+        TmacJob j = {t->state.tmac, t->state.xq};
+        par_for(tmac_job, &j, n / 4, 8); // 8 grup = 4 KiB tablo
 #endif
     }
     return a;
 }
 
-static void bitlinear(Transformer *t, float *out, ActIn a, const TernaryTensor *w, int n, int d) {
-    if (t->act_quant) {
+// Ayni girdiyi paylasan 1-3 matris tek is olarak: satir uzayi matrislerin art arda
+// eklenmesi (q|k|v ya da w1|w3), bolme noktasi bu birlesik uzayda -> cekirdekler dengeli
+// ve esitleme sayisi az (katman basina 5 + siniflandirici 1).
+typedef struct { float *out; const TernaryTensor *w; int d; } MvOut;
+typedef struct { Transformer *t; ActIn a; int n, nm; MvOut m[3]; } MvJob;
+
+static void mv_job(void *c, int r0, int r1) {
+    MvJob *j = c;
+    Transformer *t = j->t;
+    int base = 0;
+    for (int k = 0; k < j->nm; k++) {
+        const MvOut *m = &j->m[k];
+        int i0 = r0 - base, i1 = r1 - base;
+        if (i0 < 0) i0 = 0;
+        if (i1 > m->d) i1 = m->d;
+        if (i0 < i1) {
+            if (t->act_quant) {
 #if LLM_TERNARY_KERNEL == 1
-        matmul_ternary(out, t->state.tmac, a.xs, w, n, d);
+                matmul_ternary(m->out, t->state.tmac, j->a.xs, m->w, j->n, i0, i1);
 #else
-        matmul_ternary(out, t->state.xq, a.xs, w, n, d);
+                matmul_ternary(m->out, t->state.xq, j->a.xs, m->w, j->n, i0, i1);
 #endif
-    } else {
-        matmul_ternary_f32(out, a.x, w, n, d);
+            } else {
+                matmul_ternary_f32(m->out, j->a.x, m->w, j->n, i0, i1);
+            }
+        }
+        base += m->d;
     }
 }
 
+static void bitlinear_n(Transformer *t, ActIn a, int n, int nm, const MvOut *m) {
+    MvJob j = {t, a, n, nm, {{0}}};
+    int rows = 0;
+    for (int k = 0; k < nm; k++) { j.m[k] = m[k]; rows += m[k].d; }
+    par_for(mv_job, &j, rows, 16); // 16 satir x 4 bayt = 64 bayt cikti siniri
+}
+
+static void bitlinear(Transformer *t, float *out, ActIn a, const TernaryTensor *w, int n, int d) {
+    MvOut m = {out, w, d};
+    bitlinear_n(t, a, n, 1, &m);
+}
+
 // siniflandirici (int8 embedding, fp32 aktivasyon): logits[v] = s[v] * sum_j x[j]*q[v][j]
-static void classifier(float *logits, const float *x, const RowInt8 *w, int dim, int vocab) {
-    for (int v = 0; v < vocab; v++) {
-        const int8_t *q = w->q + (size_t)v * dim;
+// (satir ici toplama sirasi sabit; satirlar = sozluk, cekirdeklere bolunur)
+typedef struct { float *logits; const float *x; const RowInt8 *w; int dim; } ClsJob;
+static void cls_job(void *c, int v0, int v1) {
+    ClsJob *j = c;
+    for (int v = v0; v < v1; v++) {
+        const int8_t *q = j->w->q + (size_t)v * j->dim;
         float acc = 0.0f;
-        for (int j = 0; j < dim; j++) acc += x[j] * (float)q[j];
-        logits[v] = acc * w->s[v];
+        for (int k = 0; k < j->dim; k++) acc += j->x[k] * (float)q[k];
+        j->logits[v] = acc * j->w->s[v];
+    }
+}
+
+// Attention: head'ler birbirinden bagimsiz (her head kendi att satirini, kendi softmax'ini
+// ve kendi xb dilimini yazar) -> head araligi bolunur; head ici islem sirasi aynen kalir.
+typedef struct { RunState *s; const Config *p; size_t loff; int pos, kv_dim, kv_mul, head_size; } AttJob;
+static void att_job(void *c, int h0, int h1) {
+    AttJob *j = c;
+    RunState *s = j->s;
+    int head_size = j->head_size, kv_dim = j->kv_dim, pos = j->pos;
+    for (int h = h0; h < h1; h++) {
+        float *q = s->q + h * head_size;
+        float *att = s->att + h * j->p->seq_len;
+        for (int tt = 0; tt <= pos; tt++) {
+            float *k = s->key_cache + j->loff + (size_t)tt * kv_dim + (h / j->kv_mul) * head_size;
+            float score = 0.0f;
+            for (int i = 0; i < head_size; i++) score += q[i] * k[i];
+            att[tt] = score / sqrtf((float)head_size);
+        }
+        softmax(att, pos + 1);
+        float *xb = s->xb + h * head_size;
+        memset(xb, 0, head_size * sizeof(float));
+        for (int tt = 0; tt <= pos; tt++) {
+            float *v = s->value_cache + j->loff + (size_t)tt * kv_dim + (h / j->kv_mul) * head_size;
+            float aw = att[tt];
+            for (int i = 0; i < head_size; i++) xb[i] += aw * v[i];
+        }
     }
 }
 
@@ -747,9 +971,8 @@ static float *forward_ternary(Transformer *t, int token, int pos) {
     for (int l = 0; l < p->n_layers; l++) {
         rmsnorm_eps(s->xb, x, w->rms_att_weight + (size_t)l * dim, dim, eps);
         ActIn a = act_in(t, s->xb, dim);
-        bitlinear(t, s->q, a, w->wq + l, dim, dim);
-        bitlinear(t, s->kbuf, a, w->wk + l, dim, kv_dim);
-        bitlinear(t, s->vbuf, a, w->wv + l, dim, kv_dim);
+        MvOut qkv[3] = {{s->q, w->wq + l, dim}, {s->kbuf, w->wk + l, kv_dim}, {s->vbuf, w->wv + l, kv_dim}};
+        bitlinear_n(t, a, dim, 3, qkv);
 
         // RoPE (ardisik ciftler; export q/k satirlarini buna gore permute etti)
         for (int i = 0; i < dim; i += 2) {
@@ -768,32 +991,17 @@ static float *forward_ternary(Transformer *t, int token, int pos) {
         memcpy(s->key_cache + loff + (size_t)pos * kv_dim, s->kbuf, kv_dim * sizeof(float));
         memcpy(s->value_cache + loff + (size_t)pos * kv_dim, s->vbuf, kv_dim * sizeof(float));
 
-        for (int h = 0; h < p->n_heads; h++) {
-            float *q = s->q + h * head_size;
-            float *att = s->att + h * p->seq_len;
-            for (int tt = 0; tt <= pos; tt++) {
-                float *k = s->key_cache + loff + (size_t)tt * kv_dim + (h / kv_mul) * head_size;
-                float score = 0.0f;
-                for (int i = 0; i < head_size; i++) score += q[i] * k[i];
-                att[tt] = score / sqrtf((float)head_size);
-            }
-            softmax(att, pos + 1);
-            float *xb = s->xb + h * head_size;
-            memset(xb, 0, head_size * sizeof(float));
-            for (int tt = 0; tt <= pos; tt++) {
-                float *v = s->value_cache + loff + (size_t)tt * kv_dim + (h / kv_mul) * head_size;
-                float aw = att[tt];
-                for (int i = 0; i < head_size; i++) xb[i] += aw * v[i];
-            }
-        }
+        AttJob aj = {s, p, loff, pos, kv_dim, kv_mul, head_size};
+        if (pos >= LLM_PAR_ATT_MIN_POS) par_for(att_job, &aj, p->n_heads, 1);
+        else att_job(&aj, 0, p->n_heads);
 
         bitlinear(t, s->xb2, act_in(t, s->xb, dim), w->wo + l, dim, dim);
         for (int i = 0; i < dim; i++) x[i] += s->xb2[i];
 
         rmsnorm_eps(s->xb, x, w->rms_ffn_weight + (size_t)l * dim, dim, eps);
         a = act_in(t, s->xb, dim);
-        bitlinear(t, s->hb, a, w->w1 + l, dim, hidden_dim);
-        bitlinear(t, s->hb2, a, w->w3 + l, dim, hidden_dim);
+        MvOut ffn[2] = {{s->hb, w->w1 + l, hidden_dim}, {s->hb2, w->w3 + l, hidden_dim}};
+        bitlinear_n(t, a, dim, 2, ffn);
         for (int i = 0; i < hidden_dim; i++) {
             float val = s->hb[i];
             val *= (1.0f / (1.0f + expf(-val)));
@@ -804,7 +1012,8 @@ static float *forward_ternary(Transformer *t, int token, int pos) {
     }
 
     rmsnorm_eps(x, x, w->rms_final_weight, dim, eps);
-    classifier(s->logits, x, &w->cls, dim, p->vocab_size);
+    ClsJob cj = {s->logits, x, &w->cls, dim};
+    par_for(cls_job, &cj, p->vocab_size, 16);
     return s->logits;
 }
 
@@ -1150,6 +1359,9 @@ int generate_ids(Transformer *t, const Tokenizer *tok, const void *grammar, cons
 
     int n_gen = 0, token = prompt[0];
     int gstate = gr ? gr->start : 0;
+    LlmParStats ps0, ps1;
+    llm_par_stats(&ps0);
+    st->cores = llm_get_cores();
     int64_t t0 = llm_time_us(), t_first = t0;
     for (int pos = 0;; pos++) {
         int64_t f0 = llm_time_us();
@@ -1178,6 +1390,11 @@ int generate_ids(Transformer *t, const Tokenizer *tok, const void *grammar, cons
     }
     int64_t t1 = llm_time_us();
     st->n_gen = n_gen;
+    llm_par_stats(&ps1);
+    st->t_par_us = ps1.par_us - ps0.par_us;
+    st->t_wait_us = ps1.wait_us - ps0.wait_us;
+    st->t_core1_us = ps1.core1_us - ps0.core1_us;
+    st->n_dispatch = ps1.n_dispatch - ps0.n_dispatch;
     st->t_prefill_us = t_first - t0;
     st->t_gen_us = t1 - t_first;
     st->tok_per_s = (n_gen > 1 && t1 > t_first) ? (n_gen - 1) / ((double)(t1 - t_first) / 1e6) : 0.0;

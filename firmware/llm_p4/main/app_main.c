@@ -11,7 +11,8 @@
  *
  * Seri cikti bicimi (test/compare_tokens.py bunu okur):
  *   LLM_TOKENS: 1 403 407 ...        <- BOS dahil tum token dizisi
- *   LLM_STATS: tok_per_s=... ...
+ *   LLM_STATS: tok_per_s=... ...      (+ cores=N ve pozisyon basi sure dagilimi, ms)
+ *   LLM_BENCH: ...                    <- (CONFIG_LLM_CORE_BENCH) 1 ve 2 cekirdek hiz karsilastirmasi
  *   LLM_TEXT_BEGIN / LLM_TEXT_END     <- arasinda uretilen metin
  */
 #include <stdio.h>
@@ -187,13 +188,77 @@ static int load_model(Transformer *t, Tokenizer *tok) {
              (t1 - t0) / 1000.0, (unsigned)t->copied_bytes, (unsigned)t->data_size,
              (unsigned)(t->data_size - t->copied_bytes));
     if (t->format == LLM_FMT_TERNARY)
-        ESP_LOGI(TAG, "ternary cekirdek: %s, TMAC tablosu %s", llm_ternary_kernel_name(),
-                 t->state.tmac ? (esp_ptr_external_ram(t->state.tmac) ? "PSRAM'de" : "dahili RAM'de") : "-");
+        ESP_LOGI(TAG, "ternary cekirdek: %s, TMAC tablosu %s, %d/%d CPU cekirdegi", llm_ternary_kernel_name(),
+                 t->state.tmac ? (esp_ptr_external_ram(t->state.tmac) ? "PSRAM'de" : "dahili RAM'de") : "-",
+                 llm_get_cores(), llm_cores_max());
     ESP_LOGI(TAG, "KV cache %s", esp_ptr_external_ram(t->state.key_cache) ? "PSRAM'de" : "dahili RAM'de");
     return 0;
 }
 
 #if CONFIG_LLM_MODEL_SOURCE_PARTITION
+// Prompt dosyasindan bir satir ("id,id,..."; '#' ile baslayan satirlar yorum). Donus: id sayisi
+// (yorum/bos satirda 0); *pp bir sonraki satira ilerler.
+static int next_prompt(const char **pp, int *prompt, int cap) {
+    const char *p = *pp;
+    int n = 0;
+    int comment = (*p == '#');
+    while (*p && *p != '\n') {
+        if (!comment && *p >= '0' && *p <= '9') {
+            char *end;
+            long v = strtol(p, &end, 10);
+            if (n < cap) prompt[n++] = (int)v;
+            p = end;
+        } else {
+            p++;
+        }
+    }
+    if (*p == '\n') p++;
+    *pp = p;
+    return comment ? 0 : n;
+}
+
+// Pozisyon (forward) basina sure dagilimi: toplam, bolunebilir kisim (matvec/TMAC/attention/
+// siniflandirici; 2 cekirdekte cekirdek 0'in gordugu duvar saati), seri kisim (rmsnorm, RoPE,
+// aktivasyon nicemleme, SwiGLU, gramer haric), cekirdek 0'in cekirdek 1'i bekledigi sure ve
+// cekirdek 1'in calisma suresi.
+static void print_split(const GenIdsStats *st, int npos) {
+    double d = npos > 0 ? 1000.0 * npos : 1.0;
+    printf(" cores=%d fwd_ms_per_pos=%.3f par_ms_per_pos=%.3f serial_ms_per_pos=%.3f wait_ms_per_pos=%.3f "
+           "core1_ms_per_pos=%.3f dispatch_per_pos=%.1f",
+           st->cores, st->t_forward_us / d, st->t_par_us / d, (st->t_forward_us - st->t_par_us) / d,
+           st->t_wait_us / d, st->t_core1_us / d, npos > 0 ? (double)st->n_dispatch / npos : 0.0);
+}
+
+#if CONFIG_LLM_CORE_BENCH
+// Ilk prompt'la 1 ve 2 cekirdek: tok/s, hizlanma, token'lar ayni mi. LLM_TOKENS YAZMAZ.
+static void run_core_bench(Transformer *t, Tokenizer *tok, int *prompt, int *gen) {
+    const char *p = llm_prompts_start;
+    int n = 0;
+    while (*p && n == 0) n = next_prompt(&p, prompt, t->config.seq_len);
+    int steps = CONFIG_LLM_CORE_BENCH_TOKENS;
+    if (n == 0 || steps > CONFIG_LLM_MAX_NEW) { ESP_LOGW(TAG, "bench atlandi"); return; }
+    static int ref[CONFIG_LLM_CORE_BENCH_TOKENS];
+    double tps[3] = {0};
+    int same = 1;
+    for (int c = 1; c <= 2; c++) {
+        llm_set_cores(c);
+        GenIdsStats st;
+        if (generate_ids(t, tok, NULL, prompt, n, steps, 0, CONFIG_LLM_EOS_ID, gen, NULL, NULL, NULL, NULL, &st))
+            break;
+        tps[c] = st.tok_per_s;
+        if (c == 1) memcpy(ref, gen, st.n_gen * sizeof(int));
+        else same = memcmp(ref, gen, st.n_gen * sizeof(int)) == 0;
+        printf("LLM_BENCH: tok_per_s=%.3f n_prompt=%d n_gen=%d prefill_ms=%.3f gen_ms=%.3f", st.tok_per_s, n,
+               st.n_gen, st.t_prefill_us / 1000.0, st.t_gen_us / 1000.0);
+        print_split(&st, n - 1 + st.n_gen);
+        printf("\n");
+    }
+    llm_set_cores(CONFIG_LLM_CORES);
+    printf("LLM_BENCH_RESULT: speedup=%.3f tokens_identical=%d\n", tps[1] > 0 ? tps[2] / tps[1] : 0.0, same);
+    fflush(stdout);
+}
+#endif
+
 // Gomulu prompt id dosyasindaki her prompt icin plain (+ grammar) uretim.
 static void run_prompt_suite(Transformer *t, Tokenizer *tok) {
     const CGrammar *gp = NULL;
@@ -210,29 +275,19 @@ static void run_prompt_suite(Transformer *t, Tokenizer *tok) {
     int *prompt = malloc(t->config.seq_len * sizeof(int));
     int *gen = malloc((max_new > 0 ? max_new : 1) * sizeof(int));
     if (!prompt || !gen) { ESP_LOGE(TAG, "bellek yok"); free(prompt); free(gen); return; }
-    printf("\nLLM_SUITE: prompts=%s max_new=%d eos=%d stop_eos=1 grammar=%s seq_len=%d kernel=%s\n",
+#if CONFIG_LLM_CORE_BENCH
+    run_core_bench(t, tok, prompt, gen);
+#endif
+    printf("\nLLM_SUITE: prompts=%s max_new=%d eos=%d stop_eos=1 grammar=%s seq_len=%d kernel=%s cores=%d\n",
            CONFIG_LLM_PART_PROMPTS_NAME, max_new, eos, gp ? "on" : "off", t->config.seq_len,
-           llm_ternary_kernel_name());
+           llm_ternary_kernel_name(), llm_get_cores());
     const char *p = llm_prompts_start;
     int idx = 0;
     double sum_tps = 0.0;
     int n_tps = 0;
     while (*p && (CONFIG_LLM_PROMPT_LIMIT <= 0 || idx < CONFIG_LLM_PROMPT_LIMIT)) {
-        // bir satir: "id,id,..." ('#' ile baslayan satirlar yorum)
-        int n = 0;
-        int comment = (*p == '#');
-        while (*p && *p != '\n') {
-            if (!comment && *p >= '0' && *p <= '9') {
-                char *end;
-                long v = strtol(p, &end, 10);
-                if (n < t->config.seq_len) prompt[n++] = (int)v;
-                p = end;
-            } else {
-                p++;
-            }
-        }
-        if (*p == '\n') p++;
-        if (comment || n == 0) continue;
+        int n = next_prompt(&p, prompt, t->config.seq_len);
+        if (n == 0) continue;
         for (int mode = 0; mode < (gp ? 2 : 1); mode++) {
             GenIdsStats st;
             printf("\nLLM_CASE: %d %s\n", idx, mode ? "grammar" : "plain");
@@ -251,16 +306,19 @@ static void run_prompt_suite(Transformer *t, Tokenizer *tok) {
             for (int i = 0; i < st.n_gen; i++) printf(" %d", gen[i]);
             printf("\n");
             printf("LLM_STATS: tok_per_s=%.3f n_tokens=%d n_prompt=%d pos=%d forward_ms=%.3f wall_ms=%.3f "
-                   "prefill_ms=%.3f mask_us_per_tok=%.1f\n",
+                   "prefill_ms=%.3f mask_us_per_tok=%.1f",
                    st.tok_per_s, n + st.n_gen, n, n - 1 + st.n_gen, st.t_forward_us / 1000.0,
                    (st.t_prefill_us + st.t_gen_us) / 1000.0, st.t_prefill_us / 1000.0,
                    st.n_masked ? st.mask_us / st.n_masked : 0.0);
+            print_split(&st, n - 1 + st.n_gen);
+            printf("\n");
             fflush(stdout);
             if (st.tok_per_s > 0) { sum_tps += st.tok_per_s; n_tps++; }
         }
         idx++;
     }
-    printf("LLM_SUITE_END: prompts=%d mean_tok_per_s=%.3f\n", idx, n_tps ? sum_tps / n_tps : 0.0);
+    printf("LLM_SUITE_END: prompts=%d mean_tok_per_s=%.3f cores=%d\n", idx, n_tps ? sum_tps / n_tps : 0.0,
+           llm_get_cores());
     free(prompt);
     free(gen);
 #if CONFIG_LLM_GRAMMAR

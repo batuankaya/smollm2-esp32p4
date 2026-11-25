@@ -9,6 +9,9 @@
  *       flash-mmap yolu); verilirse katman sinirinda kismi kopya (hibrit) yolu test edilir.
  *   -S: seq_len ust siniri (ESP'deki CONFIG_LLM_SEQ_LEN_CAP).
  *   -l: her uretim adiminin (maske ONCESI) logit'leri; runt.exe -l ile ayni bicim.
+ *   -T: cekirdek sayisi (1..LLM_CORES; varsayilan derlemedeki LLM_CORES). -DLLM_CORES=2 ile
+ *       derlenirse ikinci "cekirdek" bir pthread'dir (ESP'deki cekirdek 1 iscisinin karsiligi);
+ *       -DLLM_HOST_THREADS=0 ile iki yari ayni is parcaciginda sirayla calisir.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -51,7 +54,7 @@ int main(int argc, char **argv) {
 #endif
     if (argc < 2) { fprintf(stderr, "kullanim: bkz. dosya basi\n"); return 1; }
     const char *model_path = argv[1], *tok_path = NULL, *ids_str = NULL, *gpath = NULL, *lpath = NULL;
-    int steps = 64, stop_eos = 0, eos_id = 2, seq_cap = 0;
+    int steps = 64, stop_eos = 0, eos_id = 2, seq_cap = 0, ncores = llm_cores_max();
     long long copy_bytes = -1;
     for (int i = 2; i < argc; i++) {
         if (!strcmp(argv[i], "-s")) { stop_eos = 1; continue; }
@@ -65,6 +68,7 @@ int main(int argc, char **argv) {
         else if (c == 'l') lpath = v;
         else if (c == 'c') copy_bytes = atoll(v);
         else if (c == 'S') seq_cap = atoi(v);
+        else if (c == 'T') ncores = atoi(v);
         else { fprintf(stderr, "bilinmeyen secenek %s\n", argv[i - 1]); return 1; }
     }
     if (!tok_path || !ids_str) { fprintf(stderr, "-z ve -i gerekli\n"); return 1; }
@@ -77,9 +81,10 @@ int main(int argc, char **argv) {
     int rc = build_transformer_ex(&t, mbuf, msize, &o);
     if (rc) { fprintf(stderr, "model yuklenemedi (%d)\n", rc); return 2; }
     if (t.format != LLM_FMT_TERNARY) { fprintf(stderr, "v3 ternary model bekleniyor\n"); return 2; }
-    fprintf(stderr, "host_ternary: %s, cekirdek=%s, seq_len=%d (dosya %d), kopya %u/%u bayt\n",
-            llm_format_name(&t), llm_ternary_kernel_name(), t.config.seq_len, t.file_seq_len,
-            (unsigned)t.copied_bytes, (unsigned)t.data_size);
+    llm_set_cores(ncores);
+    fprintf(stderr, "host_ternary: %s, cekirdek=%s, %d/%d cekirdek, seq_len=%d (dosya %d), kopya %u/%u bayt\n",
+            llm_format_name(&t), llm_ternary_kernel_name(), llm_get_cores(), llm_cores_max(), t.config.seq_len,
+            t.file_seq_len, (unsigned)t.copied_bytes, (unsigned)t.data_size);
     Tokenizer tok;
     if (build_tokenizer_from_buffer(&tok, tbuf, tsize, t.config.vocab_size)) { fprintf(stderr, "tokenizer\n"); return 3; }
     CGrammar g;
@@ -112,8 +117,9 @@ int main(int argc, char **argv) {
     for (int i = 0; i < st.n_gen; i++) { int len; const char *pc = decode_bytes(&tok, gen[i], &len); fwrite(pc, 1, len, stdout); }
     printf("\nTEXT_END\n");
     fflush(stdout);
-    fprintf(stderr, "prompt %d token (prefill %.2f s), uretim %d token, %.2f tok/s\n", n_prompt,
-            st.t_prefill_us / 1e6, st.n_gen, st.tok_per_s);
+    fprintf(stderr, "prompt %d token (prefill %.2f s), uretim %d token, %.2f tok/s; bolunebilir %.1f ms, "
+            "bekleme %.1f ms, cekirdek1 %.1f ms, %u is\n", n_prompt, st.t_prefill_us / 1e6, st.n_gen, st.tok_per_s,
+            st.t_par_us / 1e3, st.t_wait_us / 1e3, st.t_core1_us / 1e3, (unsigned)st.n_dispatch);
 
     if (lpath) {
         // maske ONCESI logit'ler: ayni token dizisi uzerinden forward'i yeniden calistir
