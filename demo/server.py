@@ -44,21 +44,46 @@ SYSTEM = "Convert the command to JSON."
 IM_END = "<|im_end|>"
 
 # ------------------------------------------------------------------ ev modeli
-ROOMS = ["living room", "kitchen", "bedroom", "bathroom", "hallway", "office"]
-# Odası söylenmeyen ışık komutu TÜM odalara uygulanır (README'de belgelendi).
+# İki katlı ev. Zemin kat: living room, kitchen, hallway (merdiven), downstairs bathroom (WC), garage.
+# Üst kat: bedroom, kids room, office, bathroom. Yalın "bathroom" = üst kattaki ana banyo.
+GROUND_ROOMS = ["living room", "kitchen", "hallway", "downstairs bathroom", "garage"]
+UPPER_ROOMS = ["bedroom", "kids room", "office", "bathroom"]
+ROOMS = GROUND_ROOMS + UPPER_ROOMS
+FLOOR_OF = {**{r: "ground" for r in GROUND_ROOMS}, **{r: "upper" for r in UPPER_ROOMS}}
+# Odası söylenmeyen ışık/termostat komutu TÜM odalara uygulanır (README'de belgelendi).
 ROOM_SYNONYMS = {
     "living room": ["living room", "livingroom", "living", "lounge", "family room", "sitting room",
                     "den", "front room", "main room", "tv room", "salon"],
-    "kitchen": ["kitchen", "kitchenette", "dining room", "dining area", "pantry"],
-    "bedroom": ["bedroom", "bed room", "master bedroom", "main bedroom", "guest room",
-                "guest bedroom", "kids room", "kid's room", "nursery", "my room", "sleeping room"],
-    "bathroom": ["bathroom", "bath room", "bath", "restroom", "toilet", "washroom", "wc",
-                 "shower", "loo", "powder room"],
+    "kitchen": ["kitchen", "kitchenette", "dining room", "dining area", "pantry", "kitchen area"],
     "hallway": ["hallway", "hall", "corridor", "entrance", "entryway", "entry", "foyer", "stairs",
-                "staircase", "landing", "porch", "front door"],
+                "staircase", "stairway", "landing", "porch", "front door"],
+    "downstairs bathroom": ["downstairs bathroom", "downstairs bath", "downstairs toilet", "downstairs wc",
+                            "ground floor bathroom", "guest bathroom", "guest toilet", "toilet", "wc",
+                            "restroom", "powder room", "half bath", "cloakroom", "loo", "lavatory"],
+    "garage": ["garage", "carport", "workshop", "car park"],
+    "bedroom": ["bedroom", "bed room", "master bedroom", "main bedroom", "guest room", "guest bedroom",
+                "my room", "sleeping room", "parents room", "parents' room", "master"],
+    "kids room": ["kids room", "kid's room", "kids' room", "kids bedroom", "children's room",
+                  "childrens room", "child's room", "nursery", "playroom", "play room", "baby room",
+                  "baby's room", "kids"],
     "office": ["office", "study", "workspace", "work room", "home office", "studio", "library"],
+    "bathroom": ["bathroom", "bath room", "bath", "upstairs bathroom", "upstairs bath", "main bathroom",
+                 "shower", "washroom", "shower room", "upstairs toilet", "en suite", "ensuite"],
 }
 _SYN = {s: r for r, ss in ROOM_SYNONYMS.items() for s in ss}
+# Kat grupları: "turn off the lights upstairs" -> üst kattaki bütün odalar.
+# "first floor" İngiliz/Türk kullanımıyla üst kat (zemin kat = ground floor).
+FLOOR_GROUPS = {
+    "upper": ["upstairs", "upper floor", "first floor", "second floor", "top floor", "upper level",
+              "upstairs rooms", "upper"],
+    "ground": ["downstairs", "ground floor", "main floor", "lower floor", "ground level", "downstairs rooms",
+               "ground"],
+}
+_GROUP = {s: g for g, ss in FLOOR_GROUPS.items() for s in ss}
+_EVERYWHERE = {"all", "all rooms", "every room", "everywhere", "whole house", "house", "entire house",
+               "all the rooms", "home", "the house"}
+# "bathroom downstairs" gibi kat niteleyicisi + oda: banyo/tuvalet doğru kata yönlendirilir.
+_FLOOR_VARIANT = {("bathroom", "ground"): "downstairs bathroom", ("downstairs bathroom", "upper"): "bathroom"}
 
 COLORS = {
     "white": "#ffffff", "warm white": "#ffd9a0", "warm": "#ffd9a0", "cool white": "#dbe8ff",
@@ -101,18 +126,48 @@ def initial_state() -> dict:
     }
 
 
+def _clean_room(r) -> str:
+    s = str(r).strip().lower()
+    s = re.sub(r"^(the|my|our|in the|in)\s+", "", s)
+    s = re.sub(r"\s+(lights?|lamps?|rooms?)$", "", s) if s not in _SYN else s
+    return s
+
+
+def _floor_hint(s: str):
+    for syn, g in sorted(_GROUP.items(), key=lambda kv: -len(kv[0])):
+        if re.search(r"\b" + re.escape(syn) + r"\b", s):
+            return g
+    return None
+
+
 def norm_room(r):
+    """Tek oda adı, None (oda yok) ya da evde olmayan oda için "?ad". Kat grupları için room_targets."""
     if r is None:
         return None
-    s = str(r).strip().lower()
-    s = re.sub(r"^(the|my|our)\s+", "", s)
-    s = re.sub(r"\s+(lights?|lamps?)$", "", s)
+    s = _clean_room(r)
     if s in _SYN:
         return _SYN[s]
     for syn, room in sorted(_SYN.items(), key=lambda kv: -len(kv[0])):
         if re.search(r"\b" + re.escape(syn) + r"\b", s):
-            return room
+            return _FLOOR_VARIANT.get((room, _floor_hint(s)), room)
     return "?" + s  # evde olmayan oda
+
+
+def room_targets(r):
+    """Modelin `room` değeri -> (hedef oda listesi, açıklama). Oda yoksa tüm odalar.
+    Evde olmayan oda için ([], "?ad")."""
+    if r is None or str(r).strip() == "":
+        return list(ROOMS), "all rooms"
+    s = _clean_room(r)
+    if s in _EVERYWHERE:
+        return list(ROOMS), "all rooms"
+    room = norm_room(r)
+    if not room.startswith("?"):
+        return [room], f"the {room}"
+    g = _GROUP.get(s) or _floor_hint(s)
+    if g:
+        return (list(UPPER_ROOMS), "upstairs") if g == "upper" else (list(GROUND_ROOMS), "downstairs")
+    return [], room
 
 
 def color_hex(name: str):
@@ -299,10 +354,9 @@ class House:
     # ---- ışık
     def do_light(self, s, aff, now):
         action = str(s.get("action") or "on").lower()
-        room = norm_room(s.get("room"))
-        if room and room.startswith("?"):
-            return f"There is no {room[1:]} in this house."
-        targets = [room] if room else list(ROOMS)
+        targets, where = room_targets(s.get("room"))
+        if not targets:
+            return f"There is no {where[1:]} in this house."
         cname = str(s["color"]).lower() if s.get("color") else None
         chex = color_hex(cname) if cname else None
         if cname and chex is None:
@@ -336,20 +390,20 @@ class House:
                     L["on"] = True
         aff["rooms"] += targets
         aff["devices"].append("light")
-        where = f"the {room}" if room else "all rooms"
         L = self.state["rooms"][targets[0]]["light"]
+        where = where if where in ("upstairs", "downstairs") else "in " + where
         if action == "off":
-            return f"Lights off in {where}."
+            return f"Lights off {where}."
         extra = f", {cname}" if cname else ""
-        return f"Lights in {where} at {L['brightness']}%{extra}."
+        return f"Lights {where} at {L['brightness']}%{extra}."
 
     # ---- termostat
     def do_thermostat(self, s, aff, now):
         th = self.state["thermostat"]
-        room = norm_room(s.get("room"))
-        if room and room.startswith("?"):
-            return f"There is no {room[1:]} in this house."
-        targets = [room] if room else list(ROOMS)
+        targets, where_s = room_targets(s.get("room"))
+        if not targets:
+            return f"There is no {where_s[1:]} in this house."
+        whole = len(targets) == len(ROOMS)
         action = str(s.get("action") or "").lower()
         if action == "off":
             th["on"] = False
@@ -361,11 +415,11 @@ class House:
                 R["temp"] = clamp(round(float(s["celsius"]) * 2) / 2, 10, 32)
             elif "delta" in s:
                 R["temp"] = clamp(R["temp"] + float(s["delta"]), 10, 32)
-        if not room:
+        if whole or "living room" in targets:
             th["target"] = self.state["rooms"]["living room"]["temp"]
         aff["rooms"] += targets
         aff["devices"].append("thermostat")
-        where = f" in the {room}" if room else ""
+        where = "" if whole else (f" {where_s}" if where_s in ("upstairs", "downstairs") else f" in {where_s}")
         if not th["on"]:
             return "Heating turned off."
         t = self.state["rooms"][targets[0]]["temp"]

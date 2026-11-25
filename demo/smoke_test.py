@@ -28,7 +28,7 @@ from urllib.parse import urlparse
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
-import server as S  # noqa: E402  (norm_room, COLORS, ROOMS)
+import server as S  # noqa: E402  (room_targets, COLORS, ROOMS)
 
 TEST = os.path.join(ROOT, "data", "commands", "test_draft.jsonl")
 OUT = os.path.join(ROOT, "results", "demo_smoke.csv")
@@ -47,6 +47,34 @@ ESP_CMDS = [
     {"source": "esp32p4", "text": "garbled output test", "json": '{"intent":"light","slots":{"act',
      "stats": {"n_tokens": 9, "ms": 800.0, "tok_s": 11.0, "cores": 2}},
 ]
+# İki katlı evin yeni odaları / kat grupları (ESP gibi elle yazılmış JSON)
+_ST = {"n_tokens": 22, "ms": 2000.0, "tok_s": 11.0, "cores": 2}
+for _text, _slots in [
+    ("turn on the lights upstairs", {"action": "on", "room": "upstairs"}),
+    ("make the kids room lights pink", {"action": "set", "room": "kids room", "color": "pink"}),
+    ("turn on the garage light", {"action": "on", "room": "garage"}),
+    ("turn on the downstairs bathroom light", {"action": "on", "room": "downstairs bathroom"}),
+    ("dim the bathroom lights", {"action": "dim", "room": "bathroom"}),
+    ("set the office lights to 30 percent", {"action": "set", "room": "office", "brightness": 30}),
+    ("turn off the lights downstairs", {"action": "off", "room": "downstairs"}),
+    ("turn on the attic light", {"action": "on", "room": "attic"}),
+]:
+    ESP_CMDS.append({"source": "esp32p4", "text": _text, "json": json.dumps({"intent": "light", "slots": _slots}) + "<|im_end|>",
+                     "stats": _ST})
+ESP_CMDS.append({"source": "esp32p4", "text": "set the heat to 19 upstairs",
+                 "json": '{"intent":"thermostat","slots":{"celsius":19,"room":"upstairs"}}<|im_end|>', "stats": _ST})
+# Oda adı -> hedef odalar (sunucunun eşleme kararları; README'de belgelendi)
+ROOM_MAP = {
+    "bathroom": ["bathroom"], "upstairs bathroom": ["bathroom"], "bathroom upstairs": ["bathroom"],
+    "downstairs bathroom": ["downstairs bathroom"], "the bathroom downstairs": ["downstairs bathroom"],
+    "toilet": ["downstairs bathroom"], "wc": ["downstairs bathroom"], "guest bathroom": ["downstairs bathroom"],
+    "kids room": ["kids room"], "kid's room": ["kids room"], "nursery": ["kids room"],
+    "bedroom": ["bedroom"], "master bedroom": ["bedroom"], "garage": ["garage"], "stairs": ["hallway"],
+    "lounge": ["living room"], "study": ["office"], "dining room": ["kitchen"],
+    "upstairs": S.UPPER_ROOMS, "the lights upstairs": S.UPPER_ROOMS, "first floor": S.UPPER_ROOMS,
+    "downstairs": S.GROUND_ROOMS, "ground floor": S.GROUND_ROOMS,
+    None: S.ROOMS, "everywhere": S.ROOMS, "attic": [], "basement": [],
+}
 
 
 def http_json(base, method, path, body=None, timeout=180):
@@ -108,10 +136,12 @@ def check(parsed, before, after, reply):
         q = after.get("question") or {}
         return (q.get("text") == reply and reply.endswith("?"), f"missing {missing} -> question '{reply}'")
     if intent == "light":
-        room = S.norm_room(s.get("room"))
-        if room and room.startswith("?"):
-            return (before["rooms"] == after["rooms"] and "no " in reply, f"room {room[1:]} not in house")
-        targets = [room] if room else S.ROOMS
+        targets, where = S.room_targets(s.get("room"))
+        if not targets:
+            return (before["rooms"] == after["rooms"] and "no " in reply, f"room {where[1:]} not in house")
+        for r in S.ROOMS:   # hedef dışındaki odalar değişmemeli
+            if r not in targets and before["rooms"][r] != after["rooms"][r]:
+                return (False, f"{r} changed but was not a target")
         a = s.get("action")
         for r in targets:
             L0, L = before["rooms"][r]["light"], after["rooms"][r]["light"]
@@ -125,10 +155,14 @@ def check(parsed, before, after, reply):
                 return (False, f"{r} not dimmer")
             if s.get("color") and L["hex"] != S.color_hex(s["color"]):
                 return (False, f"{r} color {L['hex']}")
-        return (True, f"light {a} in {', '.join(targets) if room else 'all rooms'}")
+        return (True, f"light {a} in {where}: {', '.join(targets)}")
     if intent == "thermostat":
-        room = S.norm_room(s.get("room"))
-        targets = [room] if room else S.ROOMS
+        targets, where = S.room_targets(s.get("room"))
+        if not targets:
+            return (before["rooms"] == after["rooms"] and "no " in reply, f"room {where[1:]} not in house")
+        for r in S.ROOMS:
+            if r not in targets and before["rooms"][r]["temp"] != after["rooms"][r]["temp"]:
+                return (False, f"{r} temp changed but was not a target")
         if s.get("action") == "off":
             return (not after["thermostat"]["on"], "heating off")
         for r in targets:
@@ -193,7 +227,7 @@ def main():
     if not base:
         base = f"http://127.0.0.1:{args.port}"
         proc = subprocess.Popen([sys.executable, os.path.join(HERE, "server.py"), "--host", "127.0.0.1",
-                                 "--port", str(args.port)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+                                 "--port", str(args.port)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # PIPE okunmazsa dolup sunucuyu kilitler
         for _ in range(50):
             try:
                 http_json(base, "GET", "/api/state", timeout=2)
@@ -201,10 +235,22 @@ def main():
             except OSError:
                 time.sleep(0.2)
     rows, n_ok = [], 0
+    for name, exp in ROOM_MAP.items():
+        got, where = S.room_targets(name)
+        ok = sorted(got) == sorted(exp)
+        n_ok += ok
+        rows.append(dict(source="room_map", text=str(name), intent="room_map", state_ok=ok, sse_received=True,
+                         detail=f"-> {where}: {', '.join(got) or '-'}"))
+        if not ok:
+            print(f"BAD room map {name!r}: {got} != {exp}")
+    print(f"room map: {sum(r['state_ok'] for r in rows)}/{len(rows)} ok")
     try:
         # web dosyaları
         files = ["/", "/style.css", "/app.js", "/vendor/three.module.min.js", "/vendor/OrbitControls.js",
-                 "/vendor/CSS2DRenderer.js"]
+                 "/vendor/CSS2DRenderer.js"] + [
+            "/vendor/postprocessing/" + f for f in ("EffectComposer.js", "RenderPass.js", "ShaderPass.js", "MaskPass.js",
+                                                    "Pass.js", "UnrealBloomPass.js", "OutputPass.js")] + [
+            "/vendor/shaders/" + f for f in ("CopyShader.js", "LuminosityHighPassShader.js", "OutputShader.js")]
         static_ok = True
         for f in files:
             with urllib.request.urlopen(base + f, timeout=10) as r:
@@ -252,9 +298,10 @@ def main():
                   f"{st.get('tok_s')} tok/s | {res['reply']}")
         time.sleep(1.0)
         for r in rows:
-            r["sse_received"] = r.get("id") in sse.ids
-        n_sse = sum(r["sse_received"] for r in rows)
-        print(f"\nstate ok: {n_ok}/{len(rows)}   SSE: {n_sse}/{len(rows)} command events "
+            if r["source"] != "room_map":
+                r["sse_received"] = r.get("id") in sse.ids
+        n_sse = sum(r["sse_received"] for r in rows if r["source"] != "room_map")
+        print(f"\nstate ok: {n_ok}/{len(rows)}   SSE: {n_sse}/{sum(r['source'] != 'room_map' for r in rows)} command events "
               f"(content-type {sse.ctype}, hello={sse.hello}, total events {sse.n_events})   static files ok: {static_ok}")
         n_exact = [r["exact_match"] for r in rows if r.get("exact_match") != "" and "exact_match" in r]
         print(f"exact JSON match vs test set: {sum(n_exact)}/{len(n_exact)}")

@@ -32,6 +32,12 @@
   <section id="stage">
     <div id="scene"></div>
     <div id="toast" class="toast hidden"></div>
+    <div id="viewbar" aria-label="View options">
+      <div class="seg" id="seg-floor"><span>Floors</span><button data-v="all" title="Both floors, upper floor lifted (key 1)">Both</button><button data-v="ground" title="Ground floor only (key 2)">Ground</button><button data-v="upper" title="Upper floor on top (key 3)">Upper</button></div>
+      <div class="seg" id="seg-sky"><span>Sky</span><button data-v="auto" title="Night when most lights are off (key a)">Auto</button><button data-v="day" title="key d">Day</button><button data-v="night" title="key n">Night</button></div>
+      <div class="seg" id="seg-q"><span>Quality</span><button data-v="high" title="Shadows + bloom">High</button><button data-v="low" title="No shadows/bloom, 1x pixels">Low</button></div>
+      <div class="seg tog"><label><input type="checkbox" id="opt-autocam" checked> Auto camera</label><span id="fps" class="fps"></span></div>
+    </div>
     <div id="question" class="question hidden">
       <span class="q-icon">?</span><span id="question-text"></span>
       <button id="question-close" title="Dismiss">&times;</button>
@@ -91,7 +97,7 @@
     <form id="send-form" autocomplete="off">
       <label for="cmd-input">Type a command (runs the same model on this PC)</label>
       <div class="send-row">
-        <input id="cmd-input" type="text" maxlength="200" placeholder="e.g. turn the bedroom lights blue">
+        <input id="cmd-input" type="text" maxlength="200" placeholder="e.g. turn on the lights upstairs">
         <button id="send-btn" type="submit">Send</button>
       </div>
       <div id="chips" class="chips"></div>

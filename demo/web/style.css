@@ -37,12 +37,24 @@ h1 { font-size: 1.35rem; margin: 0; letter-spacing: .3px; }
 #scene { position: absolute; inset: 0; }
 #scene canvas { display: block; }
 
-/* oda etiketleri (CSS2D) */
-.room-label { pointer-events: none; text-align: center;
-  text-shadow: 0 2px 6px #000, 0 0 2px #000; }
-.room-label .rn { font-size: 18px; font-weight: 700; color: #fff; text-transform: capitalize; }
-.room-label .rt { font-size: 14px; color: #cfe0ff; }
+/* oda etiketleri (CSS2D): projeksiyonda okunsun diye koyu hap zemin */
+.room-label { pointer-events: none; text-align: center; background: rgba(12,16,26,.78); border: 1px solid rgba(255,255,255,.12);
+  border-radius: 10px; padding: 3px 10px 4px; box-shadow: 0 4px 14px rgba(0,0,0,.35); transition: border-color .3s, background .3s; }
+.room-label .rn { font-size: 17px; font-weight: 700; color: #fff; text-transform: capitalize; white-space: nowrap; }
+.room-label .rt { font-size: 13px; color: #b9c6dc; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.room-label.lit { border-color: rgba(255,210,140,.55); }
+.room-label.lit .rt { color: #ffd9a0; }
+.room-label.upper .rn::after { content: "  ↑"; color: var(--accent-2); font-size: 13px; }
+.room-label.flash { background: rgba(70,44,8,.92); border-color: var(--accent); }
 .room-label.flash .rn { color: var(--accent); }
+/* fırın zamanlayıcı halkası */
+.timer-ring { pointer-events: none; position: relative; width: 64px; height: 64px; display: grid; place-items: center;
+  background: rgba(12,16,26,.82); border-radius: 50%; box-shadow: 0 0 18px rgba(255,154,60,.55); }
+.timer-ring svg { position: absolute; inset: 4px; width: 56px; height: 56px; transform: rotate(-90deg); }
+.timer-ring circle { fill: none; stroke-width: 4; }
+.timer-ring .bg { stroke: rgba(255,255,255,.15); }
+.timer-ring .fg { stroke: #ff9a3c; stroke-linecap: round; transition: stroke-dashoffset .25s linear; }
+.timer-ring span { position: relative; font-size: 13px; font-weight: 800; color: #ffd2a0; font-variant-numeric: tabular-nums; }
 .note { display: inline-block; pointer-events: none; font-size: 26px; color: var(--accent-2); opacity: 0;
   text-shadow: 0 0 8px rgba(94,200,255,.8); }
 .note.play { animation: float 2.4s ease-out infinite; }
@@ -60,10 +72,15 @@ h1 { font-size: 1.35rem; margin: 0; letter-spacing: .3px; }
 .card.pulse { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(255,179,71,.35), 0 0 24px rgba(255,179,71,.35); }
 .thermo { display: flex; align-items: baseline; gap: 12px; }
 .big { font-size: 2.4rem; font-weight: 700; font-variant-numeric: tabular-nums; }
-.thermo-mode { font-size: .8rem; font-weight: 700; color: var(--accent); }
+.thermo-mode { font-size: .8rem; font-weight: 800; letter-spacing: .5px; color: var(--accent); }
 .thermo-mode.off { color: var(--muted); }
+.thermo-mode.heat { color: #ff9a3c; }
+.thermo-mode.cool { color: #4fb0ff; }
+.thermo-mode.hold { color: var(--ok); }
 .room-temps { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 10px; font-size: .8rem; color: var(--muted); margin-top: 4px; }
 .room-temps b { color: var(--text); font-weight: 600; }
+.room-temps .rt-head { grid-column: 1 / -1; font-size: .68rem; text-transform: uppercase; letter-spacing: 1px; color: var(--accent-2); margin-top: 3px; }
+.room-temps .rt-heat b { color: #ffb070; } .room-temps .rt-cool b { color: #7cc4ff; }
 .media-row { display: flex; gap: 12px; align-items: center; }
 .eq { display: flex; gap: 3px; align-items: flex-end; height: 34px; width: 40px; }
 .eq i { display: block; width: 5px; height: 6px; background: var(--accent-2); border-radius: 2px; }
@@ -89,10 +106,22 @@ h1 { font-size: 1.35rem; margin: 0; letter-spacing: .3px; }
 .w-day { color: var(--muted); text-transform: capitalize; }
 .w-note { margin-top: 6px; font-size: .78rem; color: var(--accent); }
 
+/* görünüm çubuğu (sağ üst) */
+#viewbar { position: absolute; top: 12px; right: 12px; display: flex; flex-direction: column; gap: 6px; z-index: 4; align-items: flex-end; }
+#viewbar .seg { display: flex; align-items: center; gap: 2px; background: rgba(19,26,38,.88); border: 1px solid var(--line);
+  border-radius: 10px; padding: 3px; backdrop-filter: blur(4px); }
+#viewbar .seg > span { font-size: .68rem; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); padding: 0 6px 0 6px; }
+#viewbar button { background: transparent; color: var(--text); border: 0; border-radius: 7px; padding: 4px 10px; font-size: .85rem; }
+#viewbar button:hover { background: var(--panel-2); }
+#viewbar button.on { background: var(--accent); color: #1b1200; font-weight: 700; }
+#viewbar .tog { padding: 4px 8px; font-size: .85rem; gap: 10px; }
+#viewbar .tog label { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+#viewbar .fps { color: var(--muted); font-size: .75rem; font-variant-numeric: tabular-nums; min-width: 44px; text-align: right; }
+
 /* toast / soru / çalan alarm */
 .toast { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); background: rgba(19,26,38,.95);
   border: 1px solid var(--line); border-radius: 999px; padding: 10px 22px; font-size: 1.15rem;
-  font-weight: 600; max-width: 70%; text-align: center; box-shadow: 0 8px 30px rgba(0,0,0,.5); z-index: 5; }
+  font-weight: 600; max-width: 55%; text-align: center; box-shadow: 0 8px 30px rgba(0,0,0,.5); z-index: 5; }
 .toast.bad { border-color: var(--bad); color: #ffd0d0; }
 .question, .ringing { position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); display: flex;
   gap: 12px; align-items: center; padding: 12px 18px; border-radius: var(--radius); font-size: 1.2rem;
@@ -155,6 +184,7 @@ h1 { font-size: 1.35rem; margin: 0; letter-spacing: .3px; }
 }
 @media (max-width: 560px) {
   #hud { display: none; }
+  #viewbar { transform: scale(.8); transform-origin: top right; }
   .room-label .rn { font-size: 12px; } .room-label .rt { font-size: 10px; }
   .question, .ringing { font-size: .95rem; max-width: 94%; padding: 8px 12px; }
   .toast { font-size: .95rem; max-width: 92%; }
@@ -162,3 +192,9 @@ h1 { font-size: 1.35rem; margin: 0; letter-spacing: .3px; }
   h1 { font-size: 1.05rem; }
   .clock { font-size: 1.1rem; }
 }
+/* mutfak etiketi içinde zamanlayıcı halkası */
+.room-label.has-ring:has(.timer-ring:not(.hidden)) { display: grid; grid-template-columns: auto auto; column-gap: 8px; align-items: center; text-align: left; }
+.room-label.has-ring .timer-ring { grid-row: span 2; width: 50px; height: 50px; margin: 2px 0; }
+.room-label.has-ring .timer-ring svg { inset: 3px; width: 44px; height: 44px; }
+.room-label.has-ring .timer-ring span { font-size: 11px; }
+.room-label.has-ring .rn, .room-label.has-ring .rt { grid-column: 2; }
