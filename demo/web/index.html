@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tiny LLM Smart House</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Cpath d=%22M8 1 15 8 8 15 1 8z%22 fill=%22%23ffb347%22/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": {
+    "three": "./vendor/three.module.min.js",
+    "three/addons/": "./vendor/"
+} }
+</script>
+</head>
+<body>
+<header id="topbar">
+  <div class="brand">
+    <span class="logo">&#9670;</span>
+    <div>
+      <h1>Tiny LLM Smart House</h1>
+      <p class="sub">SmolLM2-135M &rarr; ternary (1.58-bit) &rarr; ESP32-P4, offline</p>
+    </div>
+  </div>
+  <div class="status">
+    <span id="conn" class="pill off">connecting&hellip;</span>
+    <span id="clock" class="clock">--:--:--</span>
+  </div>
+</header>
+
+<main id="layout">
+  <section id="stage">
+    <div id="scene"></div>
+    <div id="toast" class="toast hidden"></div>
+    <div id="question" class="question hidden">
+      <span class="q-icon">?</span><span id="question-text"></span>
+      <button id="question-close" title="Dismiss">&times;</button>
+    </div>
+    <div id="ringing" class="ringing hidden">
+      <span id="ringing-text"></span>
+      <button id="ringing-stop">Stop</button>
+    </div>
+
+    <div id="hud">
+      <div class="card" id="card-thermo">
+        <h3>Thermostat</h3>
+        <div class="thermo">
+          <div class="big" id="thermo-target">21&deg;</div>
+          <div class="thermo-mode" id="thermo-mode">HEATING</div>
+        </div>
+        <div class="room-temps" id="room-temps"></div>
+      </div>
+      <div class="card" id="card-media">
+        <h3>Speaker</h3>
+        <div class="media-row">
+          <div class="eq" id="eq"><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="media-info">
+            <div class="media-status" id="media-status">stopped</div>
+            <div class="media-query" id="media-query">&mdash;</div>
+          </div>
+        </div>
+        <div class="vol"><span>vol</span><div class="bar"><div id="vol-bar"></div></div><span id="vol-num">40</span></div>
+      </div>
+      <div class="card" id="card-alarms">
+        <h3>Alarms</h3>
+        <ul id="alarms" class="list"></ul>
+      </div>
+      <div class="card" id="card-timers">
+        <h3>Timers</h3>
+        <ul id="timers" class="list"></ul>
+      </div>
+      <div class="card" id="card-reminders">
+        <h3>Reminders</h3>
+        <ul id="reminders" class="list"></ul>
+      </div>
+      <div class="card hidden" id="card-weather">
+        <h3>Weather</h3>
+        <div class="weather">
+          <div class="w-icon">&#9729;</div>
+          <div>
+            <div class="w-loc" id="w-loc">here</div>
+            <div class="w-day" id="w-day">today</div>
+          </div>
+        </div>
+        <div class="w-note" id="w-note">Offline placeholder</div>
+      </div>
+    </div>
+  </section>
+
+  <aside id="side">
+    <form id="send-form" autocomplete="off">
+      <label for="cmd-input">Type a command (runs the same model on this PC)</label>
+      <div class="send-row">
+        <input id="cmd-input" type="text" maxlength="200" placeholder="e.g. turn the bedroom lights blue">
+        <button id="send-btn" type="submit">Send</button>
+      </div>
+      <div id="chips" class="chips"></div>
+      <div id="model-note" class="model-note"></div>
+    </form>
+    <div class="log-head">
+      <h2>Command log</h2>
+      <button id="reset-btn" class="ghost" title="Reset the house to its initial state">Reset house</button>
+    </div>
+    <ol id="log" class="log"></ol>
+  </aside>
+</main>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
