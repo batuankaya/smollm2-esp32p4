@@ -816,10 +816,10 @@ def main():
     ap.add_argument("--host", default="0.0.0.0")
     ap.add_argument("--port", type=int, default=8000)
     ap.add_argument("--runt", default=os.path.join(ROOT, "export", "c_ref", "runt" + EXE))
-    ap.add_argument("--model", default=os.path.join(ROOT, "checkpoints", "export", "QA_v8k_L24_t2.bin"))
-    ap.add_argument("--tokenizer_bin", default=os.path.join(ROOT, "checkpoints", "export", "vocab8192",
+    ap.add_argument("--model", default=os.path.join(ROOT, "checkpoints", "export", "QA4_v8k_L24_e16_t2.bin"))
+    ap.add_argument("--tokenizer_bin", default=os.path.join(ROOT, "checkpoints", "export", "vocab8192_v4",
                                                             "tokenizer.bin"))
-    ap.add_argument("--hf_tokenizer", default=os.path.join(ROOT, "checkpoints", "qat", "QA_v8k_L24", "best",
+    ap.add_argument("--hf_tokenizer", default=os.path.join(ROOT, "checkpoints", "qat_v4", "QA4_v8k_L24_e16", "best",
                                                            "tokenizer.json"),
                     help="prompt'u token id'lerine çeviren HF tokenizer.json (modelin kendi klasörü)")
     ap.add_argument("--grammar", default=os.path.join(ROOT, "checkpoints", "constrained", "grammar_v2.bin"))

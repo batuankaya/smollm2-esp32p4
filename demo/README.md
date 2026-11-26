@@ -10,7 +10,7 @@ C:/Users/user/venvs/smollm-esp/Scripts/python.exe demo/server.py
 
 Açılışta PC'nin LAN IP'si yazılır → tarayıcıda `http://<ip>:8000/`, ESP menuconfig'te sunucu = bu IP, port 8000. Seçenekler: `--port`, `--threads` (runt OpenMP), `--model/--tokenizer_bin/--hf_tokenizer/--grammar/--runt` (yollar). Windows güvenlik duvarı ilk açılışta izin sorarsa "özel ağ"a izin verin.
 
-Kart yoksa sağdaki kutuya yazılan cümle **aynı modelle** PC'de çalışır (`/api/simulate` → `export/c_ref/runt.exe QA_v8k_L24_t2.bin -g grammar_v2.bin`, greedy). `runt.exe` yoksa: `export PATH=/c/Users/user/tools/w64devkit/bin:$PATH && make -C export/c_ref runt.exe`.
+Kart yoksa sağdaki kutuya yazılan cümle **aynı modelle** PC'de çalışır (`/api/simulate` → `export/c_ref/runt.exe QA4_v8k_L24_e16_t2.bin -g grammar_v2.bin`, greedy). `runt.exe` yoksa: `export PATH=/c/Users/user/tools/w64devkit/bin:$PATH && make -C export/c_ref runt.exe`.
 
 ## Protokol
 
