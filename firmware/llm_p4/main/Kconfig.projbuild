@@ -118,6 +118,13 @@ menu "LLM (llama2.c) ayarlari"
             string "WiFi sifresi"
             default ""
 
+        config LLM_WIFI_COUNTRY
+            string "WiFi ulke kodu (kanal 1-13 icin TR)"
+            default "TR"
+            help
+                esp_wifi_set_country_code (esp_hosted ile C6'ya iletilir). Bos birakilirsa ayarlanmaz.
+                Varsayilan ulke kodunda kanal 12/13 kapali olabilir (NO_AP_FOUND, sebep 201).
+
         config LLM_SERVER_URL
             string "Sunucu adresi (HTTP POST)"
             default "http://192.168.1.10:8000/api/command"

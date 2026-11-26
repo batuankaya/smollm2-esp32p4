@@ -74,8 +74,57 @@ static int s_wifi_on;
 static esp_timer_handle_t s_retry_timer;
 static int s_retry_s = 2;
 
+static int s_fail201;       // art arda 201 (NO_AP_FOUND) sayisi
+static int s_scan_pending;  // tarama basladi, SCAN_DONE bekleniyor
+
+static const char *auth_name(int a) {
+    switch (a) {
+    case WIFI_AUTH_OPEN: return "OPEN";
+    case WIFI_AUTH_WEP: return "WEP";
+    case WIFI_AUTH_WPA_PSK: return "WPA";
+    case WIFI_AUTH_WPA2_PSK: return "WPA2";
+    case WIFI_AUTH_WPA_WPA2_PSK: return "WPA/WPA2";
+    case WIFI_AUTH_WPA3_PSK: return "WPA3";
+    case WIFI_AUTH_WPA2_WPA3_PSK: return "WPA2/WPA3";
+    default: return "diger";
+    }
+}
+
+// Tarama sonucunu logla (SCAN_DONE olayinda): SSID, kanal, RSSI, authmode
+static void log_scan(void) {
+    uint16_t n = 0;
+    esp_wifi_scan_get_ap_num(&n);
+    uint16_t cap = n > 24 ? 24 : n;
+    wifi_ap_record_t *r = cap ? calloc(cap, sizeof(*r)) : NULL;
+    if (r && esp_wifi_scan_get_ap_records(&cap, r) == ESP_OK) {
+        ESP_LOGW(TAG, "WiFi taramasi: %u AP goruldu (ilk %u listelenir; hedef '%s')", n, cap, CONFIG_LLM_WIFI_SSID);
+        for (int i = 0; i < cap; i++)
+            ESP_LOGW(TAG, "  AP %-24s kanal %2d rssi %4d auth %s%s", (char *)r[i].ssid, r[i].primary, r[i].rssi,
+                     auth_name(r[i].authmode), strcmp((char *)r[i].ssid, CONFIG_LLM_WIFI_SSID) == 0 ? "  <== HEDEF" : "");
+    } else {
+        ESP_LOGW(TAG, "WiFi taramasi: %u AP, kayitlar okunamadi", n);
+    }
+    free(r);
+}
+
 static void retry_cb(void *arg) {
     (void)arg;
+    if (s_scan_pending) { // SCAN_DONE gelmedi: zaman asimi, yine de baglan
+        s_scan_pending = 0;
+        ESP_LOGW(TAG, "WiFi taramasi zaman asimi");
+        esp_wifi_connect();
+        return;
+    }
+    // ilk 201'de ve sonra her 5 denemede bir tarama yap (baglanmadan once; bitince baglanilir)
+    if (s_fail201 > 0 && (s_fail201 == 1 || s_fail201 % 5 == 0)) {
+        wifi_scan_config_t sc = { .show_hidden = true, .scan_type = WIFI_SCAN_TYPE_ACTIVE };
+        if (esp_wifi_scan_start(&sc, false) == ESP_OK) {
+            s_scan_pending = 1;
+            esp_timer_start_once(s_retry_timer, 15ULL * 1000000ULL);
+            return;
+        }
+        ESP_LOGW(TAG, "WiFi taramasi baslatilamadi");
+    }
     esp_wifi_connect();
 }
 
@@ -86,13 +135,23 @@ static void wifi_event(void *arg, esp_event_base_t base, int32_t id, void *data)
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
         xEventGroupClearBits(s_net, NET_UP);
         const wifi_event_sta_disconnected_t *d = data;
+        if (d && d->reason == WIFI_REASON_NO_AP_FOUND) s_fail201++;
+        else s_fail201 = 0;
         ESP_LOGW(TAG, "WiFi baglanti yok (sebep %d), %d s sonra tekrar", d ? d->reason : -1, s_retry_s);
         esp_timer_stop(s_retry_timer);
         esp_timer_start_once(s_retry_timer, (uint64_t)s_retry_s * 1000000ULL);
         s_retry_s = s_retry_s * 2 > 30 ? 30 : s_retry_s * 2;
+    } else if (base == WIFI_EVENT && id == WIFI_EVENT_SCAN_DONE) {
+        if (s_scan_pending) {
+            s_scan_pending = 0;
+            esp_timer_stop(s_retry_timer);
+            log_scan();
+            esp_wifi_connect();
+        }
     } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
         const ip_event_got_ip_t *e = data;
         s_retry_s = 2;
+        s_fail201 = 0;
         xEventGroupSetBits(s_net, NET_UP);
         printf("\nNET: WiFi bagli, IP " IPSTR " (sunucu %s%s)\n", IP2STR(&e->ip_info.ip), CONFIG_LLM_SERVER_URL,
 #if CONFIG_LLM_CMD_SERVER
@@ -129,8 +188,16 @@ static void wifi_start(void) {
     wifi_config_t wc = { 0 };
     strlcpy((char *)wc.sta.ssid, CONFIG_LLM_WIFI_SSID, sizeof(wc.sta.ssid));
     strlcpy((char *)wc.sta.password, CONFIG_LLM_WIFI_PASSWORD, sizeof(wc.sta.password));
-    wc.sta.threshold.authmode = CONFIG_LLM_WIFI_PASSWORD[0] ? WIFI_AUTH_WPA_PSK : WIFI_AUTH_OPEN;
+    wc.sta.threshold.authmode = WIFI_AUTH_OPEN; // en dusuk esik: WPA/WPA2/karisik her sifrelemeyi kabul et
+    wc.sta.pmf_cfg.capable = true;
+    wc.sta.pmf_cfg.required = false;
+    wc.sta.scan_method = WIFI_ALL_CHANNEL_SCAN;
+    wc.sta.sort_method = WIFI_CONNECT_AP_BY_SIGNAL;
     esp_wifi_set_mode(WIFI_MODE_STA);
+    if (CONFIG_LLM_WIFI_COUNTRY[0]) { // kanal 1-13 (varsayilan ulkede 12/13 kapali olabilir)
+        esp_err_t ce = esp_wifi_set_country_code(CONFIG_LLM_WIFI_COUNTRY, true);
+        ESP_LOGI(TAG, "ulke kodu %s: %s", CONFIG_LLM_WIFI_COUNTRY, esp_err_to_name(ce));
+    }
     esp_wifi_set_config(WIFI_IF_STA, &wc);
     if ((e = esp_wifi_start()) != ESP_OK) { ESP_LOGE(TAG, "esp_wifi_start: %s", esp_err_to_name(e)); return; }
     s_wifi_on = 1;
@@ -239,6 +306,8 @@ static void console_task(void *arg) {
                 if (n > 0) { n--; fputs("\b \b", stdout); fflush(stdout); }
                 continue;
             }
+            // Port açılırken gelen çöp bayt (ör. 0xFF) satırın başına yapışmasın
+            if (n == 0 && (c >= 0x80 || c < 0x20)) continue;
             if (n < ASST_MAX_TEXT) { line[n++] = (char)c; putchar(c); fflush(stdout); }
         }
         if (c == EOF) { clearerr(stdin); vTaskDelay(pdMS_TO_TICKS(20)); }
