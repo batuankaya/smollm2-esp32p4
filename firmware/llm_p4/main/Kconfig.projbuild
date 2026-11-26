@@ -29,7 +29,7 @@ menu "LLM (llama2.c) ayarlari"
 
         config LLM_PART_MODEL_FILE
             string "model-flash hedefinin yazacagi dosya (proje klasorune gore ya da mutlak)"
-            default "../../checkpoints/export/QA_v8k_L24_t2.bin"
+            default "../../checkpoints/export/QA4_v8k_L24_e16_t2.bin"
             help
                 Yalnizca 'idf.py -p COMx model-flash' icin. Uygulama modeli dosyadan degil,
                 bolumden okur; bolume hangi model yazildiysa o calisir (basliktan algilanir).
@@ -39,7 +39,7 @@ menu "LLM (llama2.c) ayarlari"
             default "tok_v8k.bin"
             help
                 test/check_ternary_pc.py models/ altina kopyalar. Modelin kendi vocab'i ile
-                ayni olmali (hat A 8k: checkpoints/export/vocab8192/tokenizer.bin).
+                ayni olmali (hat A 8k: checkpoints/export/vocab8192_v4/tokenizer.bin).
 
         config LLM_PART_PROMPTS_NAME
             string "Gomulecek prompt id dosyasi (models/ altinda, satir basi 'id,id,...')"
@@ -157,7 +157,25 @@ menu "LLM (llama2.c) ayarlari"
             bool "TMAC: 4'lu grup x 256 kismi toplam tablosu (bayt basina 1 tablo okuma)"
         config LLM_TERNARY_KERNEL_LUT4
             bool "LUT4: bayt -> 4 trit tablosu + 4 carp-topla"
+        config LLM_TERNARY_KERNEL_PIE
+            bool "PIE: ESP32-P4 SIMD (int8 x int8 vektor carp-topla, XACC)"
+            depends on SOC_CPU_HAS_PIE
+            help
+                16 baytlik agirlik blogu (64 trit) skaler shift/and ile 4 duzleme acilir,
+                esp.vld.128.ip + esp.vmulas.s8.xacc ile girdi duzlemleriyle carpilip toplanir.
+                Sonuc TMAC/LUT4 ile bit-bit aynidir. Acilista kendi kendini sinar (cekirdek 0 ve
+                1'de rastgele + uc degerler); basarisizsa LUT4'e duser. n % 64 != 0 olan matrisler
+                LUT4 ile hesaplanir.
     endchoice
+
+    config LLM_KERNEL_COMPARE
+        bool "Bench'te cekirdekleri karsilastir (TMAC tablosunu da ayir)"
+        depends on LLM_CORE_BENCH
+        default y
+        help
+            LLM_BENCH satirlari TMAC ve PIE'yi (ve ikisi de varsa) ayni prompt'la kosar; token'larin
+            ayni olup olmadigi ve hizlanma LLM_BENCH_KERNELS satirina yazilir. TMAC tablosu
+            varsayilan PIE ise ek 192 KiB dahili/PSRAM ayirir. Kapali: yalniz secili cekirdek.
 
     config LLM_CORES
         int "Cikarimda kullanilacak cekirdek sayisi (1 ya da 2)"
@@ -169,6 +187,17 @@ menu "LLM (llama2.c) ayarlari"
             cekirdege sabit isci gorevi) bolunur. Her satiri tek cekirdek, ayni kodla hesaplar;
             sonuc 1 cekirdekle bit-bit aynidir. rmsnorm/softmax/aktivasyon max'i bolunmez.
             FREERTOS_UNICORE acikken 1'e duser.
+
+    config LLM_PREFIX_CACHE
+        bool "Sabit onek KV onbellegi (sohbet sablonu oneki acilista bir kez islenir)"
+        depends on LLM_MODEL_SOURCE_PARTITION
+        default y
+        help
+            Her komut prompt'u ayni sohbet sablonu oneki ile baslar (<|im_start|>system ...
+            <|im_start|>user\n). Onek acilista bir kez forward'dan gecirilir (KV cache dolar);
+            sonraki her uretim pos'u onek uzunlugundan baslatir, o token'lar icin matris-vektor
+            hesabi yapilmaz. Cikti onbelleksiz ile bit-bit aynidir (calisma aninda onek
+            eslesmesi dogrulanir). Kapali: her prompt bastan islenir.
 
     config LLM_CORE_BENCH
         bool "Basta ilk prompt'la 1 ve 2 cekirdek hiz karsilastirmasi (LLM_BENCH satirlari)"

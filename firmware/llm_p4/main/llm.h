@@ -101,6 +101,9 @@ typedef struct {
     float *inv_freq;      // (head_size/2,) RoPE frekanslari
     float *rope_cs;       // (head_size,) bu pozisyonun cos/sin'i
     int16_t *tmac;        // (max(dim,hidden_dim)/4 * 256,) 4'lu grup toplam tablosu (TMAC cekirdegi)
+    void *pie_raw;        // PIE cekirdegi: hizalanmamis tampon (serbest birakmak icin)
+    int8_t *pie_x;        // (max(dim,hidden_dim),) girdinin 4 duzlemi, 16 bayt hizali: px[64m+16k+t] = xq[64m+4t+k] (m: 64'luk blok, k: duzlem, t: 0..15)
+    int32_t *pie_sum;     // girdi grup toplamlari (grup basina; gs=0: tek toplam)
 } RunState;
 
 typedef struct {
@@ -123,6 +126,8 @@ typedef struct {
     void *owned_data;     // biz ayirdiysak (PSRAM kopyasi) burada; yoksa NULL
     size_t data_size;     // modelin dosya boyutu (tampon daha buyuk olabilir: flash bolumu)
     size_t copied_bytes;  // dosyanin ilk copied_bytes bayti owned_data'da (PSRAM), gerisi kaynakta
+    int *prefix_ids;      // sabit onek KV onbellegi: KV'si pos 0..prefix_len-1'de hazir token'lar (NULL: yok)
+    int prefix_len;
 } Transformer;
 
 // Yukleme secenekleri (build_transformer_ex)
@@ -206,6 +211,14 @@ int  build_transformer_from_file(Transformer *t, const char *path);
 int  build_transformer_ex(Transformer *t, const void *data, size_t size, const LoadOpts *o);
 const char *llm_format_name(const Transformer *t);
 const char *llm_ternary_kernel_name(void);
+// Ternary matvec cekirdegi: 0 = LUT4, 1 = TMAC (tablo ayrildiysa), 2 = PIE (ESP32-P4 SIMD; PC'de
+// skaler referans). Hepsi bit-bit ayni sonucu verir. PIE ilk kullanimda kendi kendini sinar;
+// kalirsa LUT4'e duser (llm_pie_status: 0 sinanmadi, 1 gecti, -1 kaldi).
+int  llm_get_kernel(void);
+int  llm_set_kernel(int k);            // gecerli cekirdegi dondurur (istenen yoksa degismez)
+int  llm_kernel_available(int k);
+int  llm_pie_status(void);
+extern int llm_pie_force_fail;         // yalnizca test
 
 // 2 cekirdek (ternary yolu): matris-vektor cikti satirlari, siniflandirici satirlari, TMAC
 // tablo gruplari ve attention head'leri cekirdek 0 / cekirdek 1 (kalici isci gorevi) arasinda
@@ -258,7 +271,21 @@ typedef struct {
     int cores;                    // kullanilan cekirdek sayisi (llm_get_cores)
     int64_t t_par_us, t_wait_us, t_core1_us; // LlmParStats farki (bu cagri icin)
     uint32_t n_dispatch;
+    int prefix_len;               // onek onbellegindeki token sayisi (0: onbellek yok)
+    int n_skipped;                // bu uretimde onbellekten gelen (forward'i atlanan) prompt token'i
 } GenIdsStats;
+
+// Sabit onek KV onbellegi: her komut prompt'u ayni sohbet sablonu oneki ile baslar. KV girdisi
+// yalnizca (pos, o pozisyona kadarki token'lar)'a bagli oldugundan onek bir kez islenir; sonraki
+// generate_ids cagrilari prompt'un onbellekle eslesen basini atlayip pos'u o noktadan baslatir.
+// forward() yalnizca kendi pos'unun KV'sini yazdigi icin onek girdilerine dokunulmaz (kopya yok).
+// Eslesme calisma aninda dogrulanir: prompt onekle baslamiyorsa ya da onekten kisaysa yalnizca
+// eslesen kisim kullanilir (en kotu durumda 0 -> onbelleksiz ile ayni).
+// Prompt onekten ayrilirsa (skip < prefix_len) ustune yazilan girdiler gecersiz olur: prefix_len skip'e
+// duser (onek kalici olarak kisalir; tamamini geri kazanmak icin llm_prefix_cache_build tekrar cagrilmali). Sonuc bit-bit aynidir.
+int  llm_prefix_cache_build(Transformer *t, const int *ids, int n); // 0: basarili; n <= seq_len-1
+void llm_prefix_cache_clear(Transformer *t);
+int  llm_common_prefix(const int *a, int na, const int *b, int nb);  // ortak bas uzunlugu
 
 // grammar: NULL ya da (const CGrammar *) (constrained.h). g_allowed/g_hash NULL olabilir.
 int generate_ids(Transformer *t, const Tokenizer *tok, const void *grammar, const int *prompt, int n_prompt,

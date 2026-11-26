@@ -99,10 +99,10 @@ def main():
     except Exception:  # noqa: BLE001
         pass
     ap = argparse.ArgumentParser()
-    ap.add_argument("--bin", default=os.path.join(ROOT, "checkpoints/export/QA_v8k_L24_t2.bin"))
-    ap.add_argument("--hf", default=os.path.join(ROOT, "checkpoints/qat/QA_v8k_L24/best"),
+    ap.add_argument("--bin", default=os.path.join(ROOT, "checkpoints/export/QA4_v8k_L24_e16_t2.bin"))
+    ap.add_argument("--hf", default=os.path.join(ROOT, "checkpoints/qat_v4/QA4_v8k_L24_e16/best"),
                     help="HF tokenizer klasoru (prompt id'leri icin)")
-    ap.add_argument("--tokenizer_bin", default=os.path.join(ROOT, "checkpoints/export/vocab8192/tokenizer.bin"))
+    ap.add_argument("--tokenizer_bin", default=os.path.join(ROOT, "checkpoints/export/vocab8192_v4/tokenizer.bin"))
     ap.add_argument("--grammar_bin", default=os.path.join(ROOT, "checkpoints/constrained/grammar_v2.bin"))
     ap.add_argument("--test", default=os.path.join(ROOT, "data/commands/test_draft.jsonl"))
     ap.add_argument("--n_test", type=int, default=16)
@@ -115,6 +115,7 @@ def main():
     ap.add_argument("--tag", default="v8k", help="models/ altindaki dosya adlari: tok_<tag>.bin, prompts_<tag>.txt")
     ap.add_argument("--work_dir", default=os.path.join(HERE, "out"),
                     help="derlenen host programlari + gecici logit dosyalari (paralel kosularda ayri klasor)")
+    ap.add_argument("--variants", default="", help="virgulle ayrilmis varyant adlari (bos: hepsi)")
     ap.add_argument("--no_board_files", action="store_true",
                     help="yalnizca PC karsilastirmasi: models/ ve expected dosyasina YAZMA (v4 varyant modelleri icin)")
     args = ap.parse_args()
@@ -140,7 +141,7 @@ def main():
     # 1 cekirdek; 2 cekirdek (ESP varsayilani, ikinci cekirdek = pthread); 2 cekirdek sirali emulasyon
     # (iki yari ayni is parcaciginda, once ust yari): satir bolmenin sonucu degistirmedigini gosterir.
     for name, k, cores, th in (("tmac", 1, 1, 1), ("lut4", 0, 1, 1), ("tmac_2c", 1, 2, 1), ("lut4_2c", 0, 2, 1),
-                               ("tmac_2c_seq", 1, 2, 0)):
+                               ("tmac_2c_seq", 1, 2, 0), ("pie", 2, 1, 1), ("pie_2c", 2, 2, 1), ("pie_2c_seq", 2, 2, 0)):
         hosts[name] = os.path.join(out_dir, f"host_ternary_{name}{EXE}")
         warn[name] = build_host(cc, k, hosts[name], cores, th)
     # hibrit: katman sinirinda kismi kopya -> dosyanin yarisi kadar sinir
@@ -151,9 +152,28 @@ def main():
                 ("tmac_hybrid_2c", hosts["tmac_2c"], ["-c", str(hybrid_copy), "-S", str(args.seq_cap)]),
                 ("lut4_2c", hosts["lut4_2c"], []),
                 ("tmac_2c_seq", hosts["tmac_2c_seq"], []),
+                # PIE cekirdegi (PC'de skaler referans; ESP'de PIE komutlari): ayni tamsayi, bit-bit ayni
+                ("pie", hosts["pie"], []), ("pie_2c", hosts["pie_2c"], []), ("pie_2c_seq", hosts["pie_2c_seq"], []),
+                ("pie_hybrid_2c", hosts["pie_2c"], ["-c", str(hybrid_copy), "-S", str(args.seq_cap)]),
+                # calisma zamani gecisi (-K) ve PIE sinamasi basarisiz -> LUT4'e dusme (-F)
+                ("tmac_to_pie_2c", hosts["tmac_2c"], ["-K", "2"]),
+                ("pie_selftest_fail_2c", hosts["pie_2c"], ["-F", "1"]),
                 # ESP'nin gercek yolu: esp_partition_read ile tam PSRAM kopyasi (okuyucu geri cagirmasi)
                 ("tmac_read_2c", hosts["tmac_2c"], ["-R", "1", "-S", str(args.seq_cap)])]
 
+    # sabit onek KV onbellegi: tum prompt'larin ortak basi; her kosuda once ayri bir prompt'la isinma
+    pre_n = len(os.path.commonprefix(prompts))
+    print(f"ortak onek: {pre_n} token")
+    variants.append(("tmac_prefix_2c", hosts["tmac_2c"], None))   # vargs kosuda doldurulur (-P, -W)
+    variants.append(("tmac_prefix_read_2c", hosts["tmac_2c"], None))
+    variants.append(("lut4_prefix", hosts["lut4"], None))
+    variants.append(("pie_prefix_2c", hosts["pie_2c"], None))
+    variants.append(("pie_prefix_diverge_2c", hosts["pie_2c"], None))  # -V: onek icinde ayrilan isinma
+    variants.append(("tmac_prefix_diverge", hosts["tmac"], None))
+
+    if args.variants:
+        keep = set(args.variants.split(","))
+        variants = [v for v in variants if v[0] in keep]
     rows, expected_cases = [], []
     stamp = datetime.now().isoformat(timespec="seconds")
     lr, lh = os.path.join(out_dir, "logits_runt.bin"), os.path.join(out_dir, "logits_host.bin")
@@ -170,6 +190,9 @@ def main():
             dev = gen[:gen.index(eos) + 1] if (mode == "plain" and eos in gen) else gen
             expected_cases.append((i, mode, ids + dev))
             for vname, exe, vargs in variants:
+                if vargs is None:
+                    warm = ",".join(map(str, prompts[(i + 1) % len(prompts)]))
+                    vargs = ["-P", str(pre_n), "-W", warm] if "diverge" not in vname else ["-P", str(pre_n), "-V", "5"] + (["-R", "1", "-S", str(args.seq_cap)] if "read" in vname else [])
                 lgh = ["-l", lh] if mode == "plain" else []
                 out = run([exe] + base + extra + vargs + lgh)
                 hp = parse(out)
@@ -189,7 +212,7 @@ def main():
                                  grammar_masks_identical=(rp.get("GRAMMAR_HASH") == hp.get("GRAMMAR_HASH")
                                                           and rp.get("GRAMMAR_ALLOWED") == hp.get("GRAMMAR_ALLOWED"))
                                  if mode == "grammar" else "",
-                                 host_args=" ".join(vargs), compiler=os.path.basename(cc),
+                                 host_args=" ".join(vargs)[:60], compiler=os.path.basename(cc),
                                  cflags="-O2 -ffp-contract=off", identical=ok))
                 print(f"{'OK  ' if ok else 'FARK'} #{i:2d} {mode:7s} {vname:14s} gen={len(gen):2d} "
                       f"{text[:40]!r}" + ("" if ok else f" ilk fark {mism}"))

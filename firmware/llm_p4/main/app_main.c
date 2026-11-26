@@ -300,8 +300,29 @@ static void print_split(const GenIdsStats *st, int npos) {
            st->t_wait_us / d, st->t_core1_us / d, npos > 0 ? (double)st->n_dispatch / npos : 0.0);
 }
 
+#if CONFIG_LLM_PREFIX_CACHE
+// Prompt dosyasindaki tum prompt'larin ortak basi (sohbet sablonu oneki) bir kez islenir.
+static void build_suite_prefix(Transformer *t, int *prompt, int *tmp) {
+    const char *p = llm_prompts_start;
+    int cap = t->config.seq_len, n_pre = -1, n = 0;
+    while (*p) {
+        n = next_prompt(&p, tmp, cap);
+        if (n == 0) continue;
+        if (n_pre < 0) { memcpy(prompt, tmp, n * sizeof(int)); n_pre = n; }
+        else n_pre = llm_common_prefix(prompt, n_pre, tmp, n);
+    }
+    if (n_pre > 0) n_pre = n_pre < cap - 1 ? n_pre : cap - 1;
+    int64_t t0 = llm_time_us();
+    int rc = n_pre > 0 ? llm_prefix_cache_build(t, prompt, n_pre) : 0;
+    printf("LLM_PREFIX: len=%d build_ms=%.1f rc=%d\n", rc == 0 && n_pre > 0 ? n_pre : 0,
+           (llm_time_us() - t0) / 1000.0, rc);
+    fflush(stdout);
+}
+#endif
+
 #if CONFIG_LLM_CORE_BENCH
-// Ilk prompt'la 1 ve 2 cekirdek: tok/s, hizlanma, token'lar ayni mi. LLM_TOKENS YAZMAZ.
+// Ilk prompt'la 1 ve 2 cekirdek (ve CONFIG_LLM_KERNEL_COMPARE ise her matvec cekirdegi): tok/s,
+// hizlanma, token'lar ayni mi. LLM_TOKENS YAZMAZ.
 static void run_core_bench(Transformer *t, Tokenizer *tok, int *prompt, int *gen) {
     const char *p = llm_prompts_start;
     int n = 0;
@@ -309,23 +330,41 @@ static void run_core_bench(Transformer *t, Tokenizer *tok, int *prompt, int *gen
     int steps = CONFIG_LLM_CORE_BENCH_TOKENS;
     if (n == 0 || steps > CONFIG_LLM_MAX_NEW) { ESP_LOGW(TAG, "bench atlandi"); return; }
     static int ref[CONFIG_LLM_CORE_BENCH_TOKENS];
-    double tps[3] = {0};
-    int same = 1;
-    for (int c = 1; c <= 2; c++) {
-        llm_set_cores(c);
-        GenIdsStats st;
-        if (generate_ids(t, tok, NULL, prompt, n, steps, 0, CONFIG_LLM_EOS_ID, gen, NULL, NULL, NULL, NULL, &st))
-            break;
-        tps[c] = st.tok_per_s;
-        if (c == 1) memcpy(ref, gen, st.n_gen * sizeof(int));
-        else same = memcmp(ref, gen, st.n_gen * sizeof(int)) == 0;
-        printf("LLM_BENCH: tok_per_s=%.3f n_prompt=%d n_gen=%d prefill_ms=%.3f gen_ms=%.3f", st.tok_per_s, n,
-               st.n_gen, st.t_prefill_us / 1000.0, st.t_gen_us / 1000.0);
-        print_split(&st, n - 1 + st.n_gen);
-        printf("\n");
+    int n_ref = 0, have_ref = 0, all_same = 1;
+    int kdef = llm_get_kernel();
+    int klist[3] = {kdef, -1, -1}, nk = 1;
+#if CONFIG_LLM_KERNEL_COMPARE
+    for (int k = 0; k < 3; k++)
+        if (k != kdef && llm_kernel_available(k) && k != 0) klist[nk++] = k; // LUT4 (yavas referans) bench disi
+#endif
+    double tps_k[3] = {0};
+    for (int ki = 0; ki < nk; ki++) {
+        llm_set_kernel(klist[ki]);
+        double tps[3] = {0};
+        int same = 1;
+        for (int c = 1; c <= 2; c++) {
+            llm_set_cores(c);
+            GenIdsStats st;
+            if (generate_ids(t, tok, NULL, prompt, n, steps, 0, CONFIG_LLM_EOS_ID, gen, NULL, NULL, NULL, NULL, &st))
+                break;
+            tps[c] = st.tok_per_s;
+            if (!have_ref) { memcpy(ref, gen, st.n_gen * sizeof(int)); n_ref = st.n_gen; have_ref = 1; }
+            else if (st.n_gen != n_ref || memcmp(ref, gen, st.n_gen * sizeof(int)) != 0) same = 0;
+            printf("LLM_BENCH: kernel=%s tok_per_s=%.3f n_prompt=%d n_gen=%d prefill_ms=%.3f gen_ms=%.3f",
+                   llm_ternary_kernel_name(), st.tok_per_s, n, st.n_gen, st.t_prefill_us / 1000.0, st.t_gen_us / 1000.0);
+            print_split(&st, n - 1 + st.n_gen - st.n_skipped);
+            printf("\n");
+        }
+        if (!same) all_same = 0;
+        tps_k[klist[ki]] = tps[2];
+        printf("LLM_BENCH_RESULT: kernel=%s speedup=%.3f tokens_identical=%d pie_status=%d\n", llm_ternary_kernel_name(),
+               tps[1] > 0 ? tps[2] / tps[1] : 0.0, same, llm_pie_status());
     }
+    llm_set_kernel(kdef);
     llm_set_cores(CONFIG_LLM_CORES);
-    printf("LLM_BENCH_RESULT: speedup=%.3f tokens_identical=%d\n", tps[1] > 0 ? tps[2] / tps[1] : 0.0, same);
+    if (nk > 1)
+        printf("LLM_BENCH_KERNELS: tmac_tok_per_s=%.3f pie_tok_per_s=%.3f pie_vs_tmac=%.3f tokens_identical=%d pie_status=%d\n",
+               tps_k[1], tps_k[2], tps_k[1] > 0 ? tps_k[2] / tps_k[1] : 0.0, all_same, llm_pie_status());
     fflush(stdout);
 }
 #endif
@@ -347,6 +386,13 @@ __attribute__((unused)) static void run_prompt_suite(Transformer *t, Tokenizer *
     int *prompt = malloc(t->config.seq_len * sizeof(int));
     int *gen = malloc((max_new > 0 ? max_new : 1) * sizeof(int));
     if (!prompt || !gen) { ESP_LOGE(TAG, "bellek yok"); free(prompt); free(gen); return; }
+#if CONFIG_LLM_PREFIX_CACHE
+    {
+        int *tmp = malloc(t->config.seq_len * sizeof(int));
+        if (tmp) build_suite_prefix(t, prompt, tmp);
+        free(tmp);
+    }
+#endif
 #if CONFIG_LLM_CORE_BENCH
     run_core_bench(t, tok, prompt, gen);
 #endif
@@ -378,11 +424,11 @@ __attribute__((unused)) static void run_prompt_suite(Transformer *t, Tokenizer *
             for (int i = 0; i < st.n_gen; i++) printf(" %d", gen[i]);
             printf("\n");
             printf("LLM_STATS: tok_per_s=%.3f n_tokens=%d n_prompt=%d pos=%d forward_ms=%.3f wall_ms=%.3f "
-                   "prefill_ms=%.3f mask_us_per_tok=%.1f",
+                   "prefill_ms=%.3f prefix_len=%d skipped=%d mask_us_per_tok=%.1f",
                    st.tok_per_s, n + st.n_gen, n, n - 1 + st.n_gen, st.t_forward_us / 1000.0,
                    (st.t_prefill_us + st.t_gen_us) / 1000.0, st.t_prefill_us / 1000.0,
-                   st.n_masked ? st.mask_us / st.n_masked : 0.0);
-            print_split(&st, n - 1 + st.n_gen);
+                   st.prefix_len, st.n_skipped, st.n_masked ? st.mask_us / st.n_masked : 0.0);
+            print_split(&st, n - 1 + st.n_gen - st.n_skipped);
             printf("\n");
             fflush(stdout);
             if (st.tok_per_s > 0) { sum_tps += st.tok_per_s; n_tps++; }

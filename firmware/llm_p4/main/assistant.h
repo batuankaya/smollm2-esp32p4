@@ -30,6 +30,11 @@ extern "C" {
 // Donus: prompt token sayisi; <0 hata (bos cumle: -1, kodlama: -2).
 int asst_build_prompt(const BpeEncoder *e, char *text, int *ids, int max_prompt, int *truncated);
 
+// Sabit onek (KV onbellegi icin): iki farkli ornek komutun prompt'larinin ortak basi = sohbet sablonu
+// (system ... <|im_start|>user + satir sonu). ids ve tmp en az max_prompt eleman olmali; onek ids'e yazilir.
+// Donus: onek uzunlugu (hata: 0). generate_ids her komutta prompt-onek eslesmesini yine dogrular.
+int asst_prefix_ids(const BpeEncoder *e, int max_prompt, int *ids, int *tmp);
+
 // gen[0..n_gen) (eos dahil olabilir) -> out (NUL ile biter, kirpilmis). Donus: uzunluk.
 int asst_output_text(const Tokenizer *tok, const int *gen, int n_gen, int eos_id, char *out, size_t cap);
 

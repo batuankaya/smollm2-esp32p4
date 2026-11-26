@@ -43,7 +43,7 @@ int main(int argc, char **argv) {
     _setmode(_fileno(stdout), _O_BINARY);
 #endif
     const char *bpe_path = NULL, *sent_path = NULL, *tok_path = NULL, *model_path = NULL, *gpath = NULL;
-    int max_new = 48, seq_cap = 128, eos = 2;
+    int max_new = 48, seq_cap = 128, eos = 2, use_prefix = 0;
     for (int i = 1; i + 1 < argc; i += 2) {
         char c = argv[i][1]; const char *v = argv[i + 1];
         if (c == 'b') bpe_path = v;
@@ -54,6 +54,7 @@ int main(int argc, char **argv) {
         else if (c == 'n') max_new = atoi(v);
         else if (c == 'S') seq_cap = atoi(v);
         else if (c == 'e') eos = atoi(v);
+        else if (c == 'P') use_prefix = atoi(v);
         else { fprintf(stderr, "bilinmeyen secenek %s\n", argv[i]); return 1; }
     }
     if (!bpe_path || !sent_path) { fprintf(stderr, "-b ve -f gerekli\n"); return 1; }
@@ -84,6 +85,13 @@ int main(int argc, char **argv) {
     int max_prompt = seq_len - max_new + 1;
     int *ids = malloc(seq_len * sizeof(int));
     int *gen = malloc(max_new * sizeof(int));
+    if (use_prefix && model_path) { // firmware (app_interactive.c) ile ayni onek
+        int *tmp = malloc(seq_len * sizeof(int));
+        int np = asst_prefix_ids(&enc, max_prompt, ids, tmp);
+        int rc = np > 0 ? llm_prefix_cache_build(&t, ids, np) : -1;
+        printf("PREFIX: %d rc=%d\n", np, rc);
+        free(tmp);
+    }
     char *line = read_file(sent_path, &ssize);
     static char text[ASST_MAX_TEXT * 4], out[1024];
     int idx = 0;

@@ -289,7 +289,8 @@ static void handle(Req *r, Transformer *t, Tokenizer *tok, const CGrammar *g, co
     asst_output_text(tok, gen, st.n_gen, eos, out, out_cap);
     AsstStats as = { st.n_gen, (st.t_prefill_us + st.t_gen_us) / 1000.0, st.tok_per_s, st.cores };
     printf("JSON: %s\n", out);
-    printf("STATS: n_tokens=%d ms=%.1f tok_s=%.2f cores=%d n_prompt=%d\n", as.n_tokens, as.ms, as.tok_s, as.cores, n);
+    printf("STATS: n_tokens=%d ms=%.1f tok_s=%.2f cores=%d n_prompt=%d prefix_len=%d skipped=%d\n", as.n_tokens, as.ms,
+           as.tok_s, as.cores, n, st.prefix_len, st.n_skipped);
     fflush(stdout);
     body = asst_request_body(r->text, out, &as);
     if (!body) { printf("HATA: istek govdesi (bellek)\n"); goto finish; }
@@ -342,6 +343,17 @@ void app_interactive_run(Transformer *t, Tokenizer *tok) {
     int *gen = malloc(CONFIG_LLM_MAX_NEW * sizeof(int));
     char *out = malloc(1024);
     if (!prompt || !gen || !out) { ESP_LOGE(TAG, "bellek yok"); return; }
+#if CONFIG_LLM_PREFIX_CACHE
+    {
+        // sabit onek = iki farkli ornek komutun prompt'larinin ortak basi (sohbet sablonu, asst_prefix_ids)
+        int *pb = malloc(t->config.seq_len * sizeof(int));
+        int np = pb ? asst_prefix_ids(&enc, t->config.seq_len - CONFIG_LLM_MAX_NEW + 1, prompt, pb) : 0;
+        int64_t t0 = llm_time_us();
+        int rc = np > 0 ? llm_prefix_cache_build(t, prompt, np) : 0;
+        printf("LLM_PREFIX: len=%d build_ms=%.1f rc=%d\n", rc == 0 ? np : 0, (llm_time_us() - t0) / 1000.0, rc);
+        free(pb);
+    }
+#endif
     printf("\nLLM_INTERACTIVE: seq_len=%d max_prompt=%d max_new=%d grammar=%s bpe=%s merges=%d cores=%d wifi=%s\n",
            t->config.seq_len, t->config.seq_len - CONFIG_LLM_MAX_NEW + 1, CONFIG_LLM_MAX_NEW, CONFIG_LLM_GRAMMAR_NAME,
            CONFIG_LLM_PART_BPE_NAME, enc.n_merges, llm_get_cores(), s_wifi_on ? CONFIG_LLM_WIFI_SSID : "yok");

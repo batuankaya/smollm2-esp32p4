@@ -82,6 +82,15 @@ int asst_build_prompt(const BpeEncoder *e, char *text, int *ids, int max_prompt,
     }
 }
 
+int asst_prefix_ids(const BpeEncoder *e, int max_prompt, int *ids, int *tmp) {
+    char a[32] = "Set an alarm for 7 am", b[32] = "Turn off the light";
+    int tr;
+    int na = asst_build_prompt(e, a, ids, max_prompt, &tr);
+    int nb = asst_build_prompt(e, b, tmp, max_prompt, &tr);
+    if (na <= 0 || nb <= 0) return 0;
+    return llm_common_prefix(ids, na, tmp, nb);
+}
+
 int asst_output_text(const Tokenizer *tok, const int *gen, int n_gen, int eos_id, char *out, size_t cap) {
     size_t n = 0;
     for (int i = 0; i < n_gen && gen[i] != eos_id; i++) {

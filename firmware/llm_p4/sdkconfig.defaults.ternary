@@ -3,7 +3,7 @@
 #   idf.py -B build_t -D SDKCONFIG=sdkconfig.ternary -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.ternary" build
 # Once: python firmware/llm_p4/test/check_ternary_pc.py (models/ altina tokenizer/gramer/prompt'lar)
 CONFIG_LLM_MODEL_SOURCE_PARTITION=y
-CONFIG_LLM_PART_MODEL_FILE="../../checkpoints/export/QA_v8k_L24_t2.bin"
+CONFIG_LLM_PART_MODEL_FILE="../../checkpoints/export/QA4_v8k_L24_e16_t2.bin"
 CONFIG_LLM_PART_TOKENIZER_NAME="tok_v8k.bin"
 CONFIG_LLM_PART_PROMPTS_NAME="prompts_v8k.txt"
 CONFIG_LLM_GRAMMAR=y
@@ -13,7 +13,7 @@ CONFIG_LLM_PSRAM_RESERVE_KB=512
 CONFIG_LLM_SEQ_LEN_CAP=128
 CONFIG_LLM_MAX_NEW=48
 CONFIG_LLM_EOS_ID=2
-CONFIG_LLM_TERNARY_KERNEL_TMAC=y
+CONFIG_LLM_TERNARY_KERNEL_PIE=y
 # 2 cekirdek: matvec/siniflandirici/attention satirlari cekirdek 0 ve 1 arasinda (sonuc bit-bit ayni)
 CONFIG_LLM_CORES=2
 CONFIG_LLM_CORE_BENCH=y

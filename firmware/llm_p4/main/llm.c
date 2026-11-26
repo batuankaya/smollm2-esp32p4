@@ -24,16 +24,67 @@
 #include "sdkconfig.h"
 #endif
 
-// Ternary matris-vektor cekirdegi: 1 = TMAC (4'lu grup toplam tablosu, varsayilan),
-// 0 = LUT4 (bayt -> 4 trit, 4 carp-topla; runt.c RUNT_MATMUL=0 ile ayni). Ikisi de tam
-// tamsayi toplar, yani sonuc bit-bit aynidir; yalnizca hiz farkli.
+// Ternary matris-vektor cekirdekleri. Hepsi tam tamsayi toplar -> sonuc bit-bit aynidir,
+// yalnizca hiz farkli:
+//   0 = LUT4 (bayt -> 4 trit, 4 carp-topla; runt.c RUNT_MATMUL=0 ile ayni)
+//   1 = TMAC (4'lu grup toplam tablosu, bayt basina 1 tablo okuma)
+//   2 = PIE  (ESP32-P4 SIMD: 16 baytlik agirlik blogu 4 duzleme acilir, int8 x int8 vektor
+//             carp-topla; PC'de ayni algoritmanin skaler referansi)
+// LLM_TERNARY_KERNEL varsayilan cekirdek; calisma aninda llm_set_kernel ile degistirilebilir.
+#define LLM_K_LUT4 0
+#define LLM_K_TMAC 1
+#define LLM_K_PIE  2
 #ifndef LLM_TERNARY_KERNEL
 #if defined(CONFIG_LLM_TERNARY_KERNEL_LUT4) && CONFIG_LLM_TERNARY_KERNEL_LUT4
-#define LLM_TERNARY_KERNEL 0
+#define LLM_TERNARY_KERNEL LLM_K_LUT4
+#elif defined(CONFIG_LLM_TERNARY_KERNEL_PIE) && CONFIG_LLM_TERNARY_KERNEL_PIE
+#define LLM_TERNARY_KERNEL LLM_K_PIE
 #else
-#define LLM_TERNARY_KERNEL 1
+#define LLM_TERNARY_KERNEL LLM_K_TMAC
 #endif
 #endif
+// TMAC tablosu (192 KiB) yalnizca TMAC varsayilansa ya da ESP'de karsilastirma secenegi aciksa
+// ayrilir; PC'de her zaman var.
+#ifndef LLM_HAVE_TMAC // (PC testi icin -DLLM_HAVE_TMAC=0 ile ezilebilir)
+#if !defined(ESP_PLATFORM) || LLM_TERNARY_KERNEL == 1 || (defined(CONFIG_LLM_KERNEL_COMPARE) && CONFIG_LLM_KERNEL_COMPARE)
+#define LLM_HAVE_TMAC 1
+#else
+#define LLM_HAVE_TMAC 0
+#endif
+#endif
+// PIE komutlari (esp.vld.128.ip, esp.vmulas.s8.xacc ...) yalnizca ESP32-P4 derlemesinde; PC'de ve
+// -DLLM_PIE_FORCE_REF ile ayni algoritmanin skaler referansi derlenir.
+#if defined(ESP_PLATFORM) && defined(CONFIG_SOC_CPU_HAS_PIE) && CONFIG_SOC_CPU_HAS_PIE && !defined(LLM_PIE_FORCE_REF)
+#define LLM_PIE_ASM 1
+#else
+#define LLM_PIE_ASM 0
+#endif
+
+// Calisma zamani cekirdek secimi. PIE ilk kullanimda acilis kendi kendine sinamasindan gecer
+// (g_pie_state: 0 sinanmadi, 1 gecti, -1 kaldi); kalirsa LUT4'e dusulur (sonuc yine ayni).
+static int g_kernel = LLM_TERNARY_KERNEL;
+static int g_pie_state = 0;
+static int g_pie_c1 = 0;    // sina cekirdek 1 iscisinde de kosuldu mu
+int llm_pie_force_fail = 0; // yalnizca test: sinamayi basarisiz say (dusme yolunu denemek icin)
+
+static inline int eff_kernel(void) { return (g_kernel == LLM_K_PIE && g_pie_state < 0) ? LLM_K_LUT4 : g_kernel; }
+int llm_get_kernel(void) { return g_kernel; }
+int llm_set_kernel(int k) {
+    if (k < LLM_K_LUT4 || k > LLM_K_PIE || (k == LLM_K_TMAC && !LLM_HAVE_TMAC)) return g_kernel;
+    g_kernel = k;
+    return g_kernel;
+}
+int llm_kernel_available(int k) { return k == LLM_K_LUT4 || k == LLM_K_PIE || (k == LLM_K_TMAC && LLM_HAVE_TMAC); }
+int llm_pie_status(void) { return g_pie_state; }
+const char *llm_ternary_kernel_name(void) {
+    switch (g_kernel) {
+    case LLM_K_LUT4: return "lut4";
+    case LLM_K_TMAC: return "tmac";
+    default:
+        if (g_pie_state < 0) return LLM_PIE_ASM ? "pie(sinama HATA->lut4)" : "pie_ref(sinama HATA->lut4)";
+        return LLM_PIE_ASM ? "pie" : "pie_ref";
+    }
+}
 
 // ----------------------------------------------------------------------------
 // Platform kancalari
@@ -81,6 +132,12 @@ int64_t llm_time_us(void) {
 #endif
 #endif
 
+// Agirlik baytlarini 32 bit okuma: memcpy(&x, p, 4) derleyicide hizasiz varsayilip 4 bayt okuma + 4 bayt
+// yazma + lw'ye (yigin uzerinden) dusuyordu. Ternary agirlik isaretcileri 4 bayt hizalidir
+// (dosya duzeni 4'un kati; build_ternary hizayi dogrular, degilse yuklemeyi reddeder) -> tek lw.
+typedef uint32_t __attribute__((may_alias, aligned(4))) llm_u32a;
+static inline uint32_t ld32(const uint8_t *p) { return *(const llm_u32a *)p; }
+
 static void *calloc_fast(size_t n, size_t sz) {
     void *p = llm_alloc_fast(n * sz);
     if (p) memset(p, 0, n * sz);
@@ -124,6 +181,7 @@ static void free_run_state(RunState *s) {
     llm_free(s->key_cache); llm_free(s->value_cache);
     llm_free(s->kbuf); llm_free(s->vbuf); llm_free(s->xq);
     llm_free(s->inv_freq); llm_free(s->rope_cs); llm_free(s->tmac);
+    llm_free(s->pie_raw); llm_free(s->pie_sum);
     memset(s, 0, sizeof(*s));
 }
 
@@ -258,7 +316,6 @@ const char *llm_format_name(const Transformer *t) {
     return "v3 ternary (2 bit/trit, int8 emb)";
 }
 
-const char *llm_ternary_kernel_name(void) { return LLM_TERNARY_KERNEL ? "tmac" : "lut4"; }
 
 // Dosyayi (orn. /sdcard/model.bin) parca parca PSRAM'deki tek bir tampona oku.
 static void *read_whole_file(const char *path, size_t *out_size) {
@@ -299,6 +356,37 @@ void free_transformer(Transformer *t) {
     t->owned_data = NULL;
     free(t->tt_all);
     t->tt_all = NULL;
+    llm_prefix_cache_clear(t);
+}
+
+// ----------------------------------------------------------------------------
+// Sabit onek KV onbellegi (bkz. llm.h)
+
+int llm_common_prefix(const int *a, int na, const int *b, int nb) {
+    int n = na < nb ? na : nb, k = 0;
+    while (k < n && a[k] == b[k]) k++;
+    return k;
+}
+
+void llm_prefix_cache_clear(Transformer *t) {
+    free(t->prefix_ids);
+    t->prefix_ids = NULL;
+    t->prefix_len = 0;
+}
+
+int llm_prefix_cache_build(Transformer *t, const int *ids, int n) {
+    llm_prefix_cache_clear(t);
+    if (n <= 0) return 0;
+    if (n > t->config.seq_len - 1) return -1;
+    for (int i = 0; i < n; i++)
+        if (ids[i] < 0 || ids[i] >= t->config.vocab_size) return -1;
+    int *copy = malloc((size_t)n * sizeof(int));
+    if (!copy) return -2;
+    memcpy(copy, ids, (size_t)n * sizeof(int));
+    for (int pos = 0; pos < n; pos++) forward(t, ids[pos], pos); // KV pos 0..n-1 dolar, logit atilir
+    t->prefix_ids = copy;
+    t->prefix_len = n;
+    return 0;
 }
 
 // ----------------------------------------------------------------------------
@@ -487,7 +575,12 @@ static int malloc_run_state_ternary(RunState *s, const Config *p) {
     s->value_cache = calloc_large(kv, sizeof(float));
     int ok = s->x && s->xb && s->xb2 && s->hb && s->hb2 && s->q && s->kbuf && s->vbuf && s->att
              && s->logits && s->xq && s->inv_freq && s->rope_cs && s->key_cache && s->value_cache;
-#if LLM_TERNARY_KERNEL == 1
+    // PIE: girdi duzlemleri (16 bayt hizali) + grup toplamlari
+    s->pie_raw = calloc_fast((size_t)maxd + 16, 1);
+    s->pie_sum = calloc_fast((size_t)maxd / 16 + 2, sizeof(int32_t));
+    ok = ok && s->pie_raw && s->pie_sum;
+    if (s->pie_raw) s->pie_x = (int8_t *)(((uintptr_t)s->pie_raw + 15) & ~(uintptr_t)15);
+#if LLM_HAVE_TMAC
     // (maxd/4) grup x 256 olasi bayt x int16: hidden 1536 icin 192 KiB. Dahili RAM tercih.
     s->tmac = calloc_fast((size_t)(maxd / 4) * 256, sizeof(int16_t));
     ok = ok && s->tmac;
@@ -697,6 +790,7 @@ static int build_ternary(Transformer *t, const unsigned char *h, size_t size, co
                 tt->s = (const float *)AT(lo); lo += (size_t)shp[m][0] * 4 * ng;
             }
             tt->p = (const uint8_t *)AT(lo); lo += nb;
+            if ((uintptr_t)tt->p & 3) { fprintf(stderr, "ternary agirlik 4 bayt hizali degil\n"); free_transformer(t); return -11; }
             // gecersiz kod (11b): bir 2-bit alanin iki biti de 1 mi?
             for (size_t i = 0; i < nb; i++) n_bad += ((tt->p[i] & (tt->p[i] >> 1)) & 0x55) != 0;
         }
@@ -895,7 +989,7 @@ static void par_for(par_fn fn, void *ctx, int n, int align) {
     g_ps.par_us += llm_time_us() - t0;
 }
 
-#if LLM_TERNARY_KERNEL == 1
+#if LLM_HAVE_TMAC
 // TMAC tablosu: her 4'lu aktivasyon grubu g icin, bir agirlik baytinin alabilecegi 256
 // degerin hepsinin kismi toplamini onceden hesapla:
 //   tbl[g][b] = sum_k X_q[4g+k] * (((b >> 2k) & 3) - 1)
@@ -932,7 +1026,7 @@ static void tmac_job(void *c, int g0, int g1) {
 // y_i = (float)acc_i * (x_s * w_s[i]),  acc_i = sum_g tbl[g][row_i[g]]   (i in [i0, i1))
 // Ic dongu: 4 bayt (=16 agirlik) tek 32-bit okumayla; bayt basina 1 tablo okuma + 1 toplama.
 // 4 ayri toplayici (bagimlilik zinciri kisa); tamsayi oldugu icin sira serbest.
-static void matmul_ternary(float *xout, const int16_t *tbl, float xs, const TernaryTensor *w, int n, int i0,
+static void matmul_ternary_tmac(float *xout, const int16_t *tbl, float xs, const TernaryTensor *w, int n, int i0,
                            int i1) {
     int nb = n / 4; // satir basi bayt (n % 16 == 0 -> nb % 4 == 0)
     for (int i = i0; i < i1; i++) {
@@ -941,7 +1035,7 @@ static void matmul_ternary(float *xout, const int16_t *tbl, float xs, const Tern
         int32_t a0 = 0, a1 = 0, a2 = 0, a3 = 0;
         for (int b = 0; b < nb; b += 4, tb += 1024) {
             uint32_t wv;
-            memcpy(&wv, row + b, 4); // little-endian: bayt b -> bitler 0..7
+            wv = ld32(row + b); // little-endian: bayt b -> bitler 0..7
             a0 += tb[wv & 0xff];
             a1 += tb[256 + ((wv >> 8) & 0xff)];
             a2 += tb[512 + ((wv >> 16) & 0xff)];
@@ -955,7 +1049,7 @@ static void matmul_ternary(float *xout, const int16_t *tbl, float xs, const Tern
 //   acc_g = sum tbl[..] (int32, TAM; grup ici sira serbest)
 //   sum = 0; g = 0..ng-1 SIRAYLA: sum += (float)acc_g * w_s[i][g];   y_i = sum * x_s
 // Bu fp32 sira runt.c matmul_ternary_grp ile AYNI (bit-bit). gs % 16 == 0 -> grup 4 baytin kati.
-static void matmul_ternary_grp(float *xout, const int16_t *tbl, float xs, const TernaryTensor *w, int n, int i0,
+static void matmul_ternary_grp_tmac(float *xout, const int16_t *tbl, float xs, const TernaryTensor *w, int n, int i0,
                                int i1) {
     int nb = n / 4, gb = w->gs / 4, ng = (n + w->gs - 1) / w->gs;
     for (int i = i0; i < i1; i++) {
@@ -968,7 +1062,7 @@ static void matmul_ternary_grp(float *xout, const int16_t *tbl, float xs, const 
             int32_t a0 = 0, a1 = 0, a2 = 0, a3 = 0;
             for (int b = b0; b < b1; b += 4, tb += 1024) {
                 uint32_t wv;
-                memcpy(&wv, row + b, 4);
+                wv = ld32(row + b);
                 a0 += tb[wv & 0xff];
                 a1 += tb[256 + ((wv >> 8) & 0xff)];
                 a2 += tb[512 + ((wv >> 16) & 0xff)];
@@ -979,9 +1073,10 @@ static void matmul_ternary_grp(float *xout, const int16_t *tbl, float xs, const 
         xout[i] = sum * xs;
     }
 }
-#else
+#endif
+
 // LUT4: bayt -> 4 trit (TRIT_LUT), 4 carp-topla (runt.c RUNT_MATMUL=0)
-static void matmul_ternary(float *xout, const int8_t *xq, float xs, const TernaryTensor *w, int n, int i0,
+static void matmul_ternary_lut4(float *xout, const int8_t *xq, float xs, const TernaryTensor *w, int n, int i0,
                            int i1) {
     int nb = n / 4;
     for (int i = i0; i < i1; i++) {
@@ -997,7 +1092,7 @@ static void matmul_ternary(float *xout, const int8_t *xq, float xs, const Ternar
 }
 
 // v4 grup olcegi (LUT4): runt.c matmul_ternary_grp ile ayni (bit-bit)
-static void matmul_ternary_grp(float *xout, const int8_t *xq, float xs, const TernaryTensor *w, int n, int i0,
+static void matmul_ternary_grp_lut4(float *xout, const int8_t *xq, float xs, const TernaryTensor *w, int n, int i0,
                                int i1) {
     int nb = n / 4, gb = w->gs / 4, ng = (n + w->gs - 1) / w->gs;
     for (int i = i0; i < i1; i++) {
@@ -1017,7 +1112,189 @@ static void matmul_ternary_grp(float *xout, const int8_t *xq, float xs, const Te
         xout[i] = sum * xs;
     }
 }
+
+// ---------------------------------------------------------------------------
+// PIE cekirdegi (ESP32-P4 SIMD). Sayisal tanim LUT4/TMAC ile ayni tamsayi:
+//   acc = sum_j X_q[j] * (c_j - 1),  c_j = (bayt >> 2*(j&3)) & 3 in {0,1,2}
+//       = sum_j X_q[j] * c_j  -  sum_j X_q[j]
+// Ilk terim vektorle, ikinci terim (girdinin toplami) girdi basina bir kez hesaplanir.
+// Vektorlestirme: 16 agirlik baytinin (64 trit) k. duzlemi C_k[t] = (bayt[t] >> 2k) & 3
+// sutun 4t+k'ya karsilik gelir. Girdiyi bir kez duzlemlere ayiririz (pie_planes) ki C_k ile
+// P_k'nin ayni indisli 16 bayti dogrudan carpilabilsin.
+// Her 16 bayt icin 4 vmulas (s8 x s8, 16 carpim, 40 bit XACC'ye toplanir): |toplam| <= 127*2*n,
+// int32'ye sigar. Duzlemleri skaler (shift+and) aciyoruz; PIE yalnizca yukleme + carp-topla.
+// Uygunluk: n % 64 == 0 ve grup olcegi G % 64 == 0 (G = 0: satir basi olcek). Degilse LUT4.
+
+// X_q'yu duzlemlere ayir: her 64 girdilik blok (= 16 agirlik baytinin tuttugu sutunlar) icin
+// 4 duzlem x 16 bayt ardisik: px[64m + 16k + t] = xq[64m + 4t + k]  (m: blok, k: duzlem, t: 0..15).
+// Boylece asm tek isaretciyle 64 baytlik blogu 4 x vld.128 ile sirayla okur.
+static void pie_planes(const int8_t *xq, int8_t *px, int n) {
+    for (int m = 0; m < n / 64; m++) {
+        const int8_t *x = xq + 64 * m;
+        int8_t *p = px + 64 * m;
+        for (int k = 0; k < 4; k++)
+            for (int t = 0; t < 16; t++) p[16 * k + t] = x[4 * t + k];
+    }
+}
+
+// Grup toplamlari ps[g] = sum_{j in grup g} X_q[j]  (gs = 0: tek grup = tum girdi)
+static void pie_sums(const int8_t *xq, int32_t *ps, int n, int gs) {
+    if (gs <= 0) gs = n;
+    int ng = (n + gs - 1) / gs;
+    for (int g = 0; g < ng; g++) {
+        int j1 = (g + 1) * gs < n ? (g + 1) * gs : n;
+        int32_t s = 0;
+        for (int j = g * gs; j < j1; j++) s += xq[j];
+        ps[g] = s;
+    }
+}
+
+// xespv assembler'i esp.vld.128.ip adres yazmaci olarak yalnizca x8..x15 kabul eder (a6/a7/t1 "illegal
+// operands"): asm operandlari a4/a5'e sabitlenir.
+// sum_{b in [b0,b1)} sum_k P_k[b..b+15] * C_k(row[b..b+15])  -- b0, b1 16'nin kati, px 16 bayt hizali
+#if LLM_PIE_ASM
+static inline int32_t pie_dot(const uint8_t *row, const int8_t *px, int b0, int b1) {
+    uint32_t cw[16] __attribute__((aligned(16))); // 4 duzlem x 16 bayt kod
+    const int8_t *xp = px + 4 * b0; // blok m = b0/16 -> 64m = 4*b0
+    int32_t r;
+    __asm__ volatile("esp.zero.xacc" ::: "memory");
+    for (int b = b0; b < b1; b += 16) {
+        // 16 bayt = 4 kelime; duzlem k = (kelime >> 2k) & 0x03030303 (her bayttan k. kod); 16 depo + 12 shift
+        const uint32_t m = 0x03030303u;
+        uint32_t w0 = ld32(row + b), w1 = ld32(row + b + 4), w2 = ld32(row + b + 8), w3 = ld32(row + b + 12);
+        cw[0] = w0 & m;          cw[1] = w1 & m;          cw[2] = w2 & m;          cw[3] = w3 & m;
+        cw[4] = (w0 >> 2) & m;   cw[5] = (w1 >> 2) & m;   cw[6] = (w2 >> 2) & m;   cw[7] = (w3 >> 2) & m;
+        cw[8] = (w0 >> 4) & m;   cw[9] = (w1 >> 4) & m;   cw[10] = (w2 >> 4) & m;  cw[11] = (w3 >> 4) & m;
+        cw[12] = (w0 >> 6) & m;  cw[13] = (w1 >> 6) & m;  cw[14] = (w2 >> 6) & m;  cw[15] = (w3 >> 6) & m;
+        register const uint32_t *cp __asm__("a4") = cw; // adres yazmaclari sabit (x8..x15: bkz. yukari)
+        register const int8_t *xr __asm__("a5") = xp;
+        __asm__ volatile(
+            "esp.vld.128.ip q0, %[c], 16\n\t"
+            "esp.vld.128.ip q1, %[x], 16\n\t"
+            "esp.vmulas.s8.xacc q0, q1\n\t"
+            "esp.vld.128.ip q2, %[c], 16\n\t"
+            "esp.vld.128.ip q3, %[x], 16\n\t"
+            "esp.vmulas.s8.xacc q2, q3\n\t"
+            "esp.vld.128.ip q4, %[c], 16\n\t"
+            "esp.vld.128.ip q5, %[x], 16\n\t"
+            "esp.vmulas.s8.xacc q4, q5\n\t"
+            "esp.vld.128.ip q6, %[c], 16\n\t"
+            "esp.vld.128.ip q7, %[x], 16\n\t"
+            "esp.vmulas.s8.xacc q6, q7\n\t"
+            : [c] "+r"(cp), [x] "+r"(xr)
+            :
+            : "memory");
+        xp = xr;
+    }
+    __asm__ volatile("esp.movx.r.xacc.l %0" : "=r"(r) :: "memory"); // XACC'nin dusuk 32 biti
+    return r;
+}
+#else
+// Skaler referans: vektor komutlariyla ayni toplam (duzlem duzlem, 16'lik bloklar)
+static inline int32_t pie_dot(const uint8_t *row, const int8_t *px, int b0, int b1) {
+    int32_t acc = 0;
+    for (int b = b0; b < b1; b += 16)
+        for (int k = 0; k < 4; k++)
+            for (int t = 0; t < 16; t++) acc += (int32_t)px[4 * b + 16 * k + t] * ((row[b + t] >> (2 * k)) & 3);
+    return acc;
+}
 #endif
+
+static inline int pie_eligible(const Transformer *t, const TernaryTensor *w, int n) {
+    return !w->q && w->p && n % 64 == 0 && w->gs == t->group_size && (w->gs == 0 || w->gs % 64 == 0);
+}
+
+// y_i = (float)acc_i * (x_s * w_s[i])  |  grup: sum = sum_g (float)acc_g * w_s[i][g] (g sirayla), y_i = sum * x_s
+// (LUT4/TMAC ile ayni fp32 sirasi; acc = pie_dot - girdi toplami)
+static void matmul_ternary_pie(float *xout, const RunState *s, float xs, const TernaryTensor *w, int n, int i0,
+                               int i1) {
+    int nb = n / 4;
+    if (w->gs == 0) {
+        for (int i = i0; i < i1; i++) {
+            const uint8_t *row = w->p + (size_t)i * nb;
+            int32_t acc = pie_dot(row, s->pie_x, 0, nb) - s->pie_sum[0];
+            xout[i] = (float)acc * (xs * w->s[i]);
+        }
+        return;
+    }
+    int gb = w->gs / 4, ng = (n + w->gs - 1) / w->gs;
+    for (int i = i0; i < i1; i++) {
+        const uint8_t *row = w->p + (size_t)i * nb;
+        size_t k0 = (size_t)i * ng;
+        float sum = 0.0f;
+        for (int g = 0; g < ng; g++) {
+            int b0 = g * gb, b1 = b0 + gb < nb ? b0 + gb : nb;
+            int32_t acc = pie_dot(row, s->pie_x, b0, b1) - s->pie_sum[g];
+            sum += (float)acc * grp_scale(w, k0 + g);
+        }
+        xout[i] = sum * xs;
+    }
+}
+
+// Acilis sinamasi: PIE yolu (duzlem ayirma + pie_dot) saf tanimla (sutun sirasinda dogrudan
+// toplam) karsilastirilir; rastgele + uc degerler, farkli aralik/uzunluklar. Her cekirdekte
+// (cagiran ve cekirdek 1 iscisi) ayri kosulur. Tek uyusmazlik -> PIE kullanilmaz (LUT4'e duser).
+#define PIE_ST_N 1536
+typedef struct { int ok[2]; } PieStCtx;
+static int8_t st_xq[2][PIE_ST_N] __attribute__((aligned(16)));
+static int8_t st_px[2][PIE_ST_N] __attribute__((aligned(16)));
+static uint8_t st_row[2][PIE_ST_N / 4] __attribute__((aligned(16)));
+
+static void pie_selftest_job(void *c, int i0, int i1) {
+    PieStCtx *ctx = c;
+    for (int id = i0; id < i1; id++) {
+        uint32_t rng = 0x9e3779b9u + 7919u * (uint32_t)id;
+        int ok = !llm_pie_force_fail;
+        for (int trial = 0; trial < 6 && ok; trial++) {
+            int n = trial < 3 ? 256 : PIE_ST_N, nb = n / 4;
+            for (int j = 0; j < n; j++) {
+                rng = rng * 1664525u + 1013904223u;
+                int v = (int)((rng >> 16) % 256) - 128;
+                if (trial == 2 || trial == 4) v = 127;          // en buyuk pozitif
+                if (trial == 5) v = -128;                        // en buyuk negatif
+                st_xq[id][j] = (int8_t)v;
+            }
+            for (int b = 0; b < nb; b++) {
+                uint32_t byte = 0;
+                for (int k = 0; k < 4; k++) {
+                    rng = rng * 1664525u + 1013904223u;
+                    uint32_t code = (trial >= 4) ? 2u : (rng >> 16) % 3u; // kodlar yalnizca 0..2
+                    byte |= code << (2 * k);
+                }
+                st_row[id][b] = (uint8_t)byte;
+            }
+            pie_planes(st_xq[id], st_px[id], n);
+            int ranges[3][2] = {{0, nb}, {16, nb - 16 > 16 ? nb - 16 : nb}, {nb - 16, nb}};
+            for (int r = 0; r < 3 && ok; r++) {
+                int b0 = ranges[r][0], b1 = ranges[r][1];
+                int32_t want = 0;
+                for (int b = b0; b < b1; b++)
+                    for (int k = 0; k < 4; k++) want += (int32_t)st_xq[id][4 * b + k] * ((st_row[id][b] >> (2 * k)) & 3);
+                if (pie_dot(st_row[id], st_px[id], b0, b1) != want) ok = 0;
+            }
+        }
+        ctx->ok[id] = ok;
+    }
+}
+
+static void pie_selftest_run(void) {
+    PieStCtx ctx = {{0, 0}};
+    int save = g_cores, two = 0;
+#if LLM_CORES > 1
+    g_cores = LLM_CORES; // 1 cekirdek modunda bile isci varsa sina (par_for bolsun)
+    two = worker_ready();
+    if (!two) g_cores = save;
+#endif
+    par_for(pie_selftest_job, &ctx, 2, 1);
+    g_cores = save;
+    int ok = ctx.ok[0] && (!two || ctx.ok[1]);
+    g_pie_state = ok ? 1 : -1;
+    g_pie_c1 = two;
+    char c1[4] = "-";
+    if (two) snprintf(c1, sizeof(c1), "%d", ctx.ok[1]);
+    fprintf(stderr, "llm: PIE sinamasi %s (cekirdek0=%d cekirdek1=%s, %s)%c", ok ? "GECTI" : "BASARISIZ -> LUT4",
+            ctx.ok[0], c1, LLM_PIE_ASM ? "PIE komutlari" : "skaler referans", 10);
+}
 
 // act_quant = 0: fp32 aktivasyon x ternary, sonra * w_s (runt.c matmul_ternary_f32, ayni sira).
 // Satir ici float toplama sirasi satir basina sabit (j = 0..n-1); satirlar bolunebilir.
@@ -1090,14 +1367,21 @@ static ActIn act_in_ex(Transformer *t, const float *x, int n, int tmac) {
     ActIn a = {x, 0.0f};
     if (t->act_quant) {
         a.xs = quantize_act(t->state.xq, x, n, t->act_eps);
-#if LLM_TERNARY_KERNEL == 1
+        if (g_kernel == LLM_K_PIE && (g_pie_state == 0 || (g_pie_state == 1 && !g_pie_c1 && g_cores > 1)))
+            pie_selftest_run(); // sinanmadi ya da cekirdek 1 henuz sinanmadi
+        int ek = eff_kernel();
         if (tmac) {
-            TmacJob j = {t->state.tmac, t->state.xq};
-            par_for(tmac_job, &j, n / 4, 8); // 8 grup = 4 KiB tablo
-        }
-#else
-        (void)tmac;
+#if LLM_HAVE_TMAC
+            if (ek == LLM_K_TMAC) {
+                TmacJob j = {t->state.tmac, t->state.xq};
+                par_for(tmac_job, &j, n / 4, 8); // 8 grup = 4 KiB tablo
+            }
 #endif
+            if (ek == LLM_K_PIE && n % 64 == 0) { // uygun olmayan n: mv_job LUT4'e duser
+                pie_planes(t->state.xq, t->state.pie_x, n);
+                pie_sums(t->state.xq, t->state.pie_sum, n, t->group_size);
+            }
+        }
     }
     return a;
 }
@@ -1122,13 +1406,20 @@ static void mv_job(void *c, int r0, int r1) {
                 if (t->act_quant) matmul_int8(m->out, t->state.xq, j->a.xs, m->w, j->n, i0, i1);
                 else matmul_int8_f32(m->out, j->a.x, m->w, j->n, i0, i1);
             } else if (t->act_quant) {
-#if LLM_TERNARY_KERNEL == 1
-                if (m->w->gs) matmul_ternary_grp(m->out, t->state.tmac, j->a.xs, m->w, j->n, i0, i1);
-                else matmul_ternary(m->out, t->state.tmac, j->a.xs, m->w, j->n, i0, i1);
-#else
-                if (m->w->gs) matmul_ternary_grp(m->out, t->state.xq, j->a.xs, m->w, j->n, i0, i1);
-                else matmul_ternary(m->out, t->state.xq, j->a.xs, m->w, j->n, i0, i1);
+                int ek = eff_kernel();
+#if LLM_HAVE_TMAC
+                if (ek == LLM_K_TMAC) {
+                    if (m->w->gs) matmul_ternary_grp_tmac(m->out, t->state.tmac, j->a.xs, m->w, j->n, i0, i1);
+                    else matmul_ternary_tmac(m->out, t->state.tmac, j->a.xs, m->w, j->n, i0, i1);
+                } else
 #endif
+                if (ek == LLM_K_PIE && pie_eligible(t, m->w, j->n)) {
+                    matmul_ternary_pie(m->out, &t->state, j->a.xs, m->w, j->n, i0, i1);
+                } else if (m->w->gs) {
+                    matmul_ternary_grp_lut4(m->out, t->state.xq, j->a.xs, m->w, j->n, i0, i1);
+                } else {
+                    matmul_ternary_lut4(m->out, t->state.xq, j->a.xs, m->w, j->n, i0, i1);
+                }
             } else if (m->w->gs) {
                 matmul_ternary_grp_f32(m->out, j->a.x, m->w, j->n, i0, i1);
             } else {
@@ -1618,8 +1909,19 @@ int generate_ids(Transformer *t, const Tokenizer *tok, const void *grammar, cons
     LlmParStats ps0, ps1;
     llm_par_stats(&ps0);
     st->cores = llm_get_cores();
+    // onek onbellegi: prompt'un onbellekle eslesen basi atlanir. En az son prompt token'i
+    // forward'a girmeli (ilk uretim logit'i ondan gelir): skip <= n_prompt-1.
+    int skip = 0;
+    st->prefix_len = t->prefix_len;
+    if (t->prefix_len > 0) {
+        skip = llm_common_prefix(prompt, n_prompt - 1, t->prefix_ids, t->prefix_len);
+        token = prompt[skip];
+        // pos >= skip yazilacak: onekten ayrilindiysa onbellekteki ayrilan girdiler artik gecersiz
+        if (skip < t->prefix_len) t->prefix_len = skip;
+    }
+    st->n_skipped = skip;
     int64_t t0 = llm_time_us(), t_first = t0;
-    for (int pos = 0;; pos++) {
+    for (int pos = skip;; pos++) {
         int64_t f0 = llm_time_us();
         float *logits = forward(t, token, pos);
         st->t_forward_us += llm_time_us() - f0;

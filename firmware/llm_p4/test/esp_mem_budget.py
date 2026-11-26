@@ -172,8 +172,8 @@ def budget_rows(args, h, cfg, cname, build_dir, parts, flash, table_end, m_off, 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--bin", default=os.path.join(ROOT, "checkpoints/export/QA_v8k_L24_t2.bin"))
-    ap.add_argument("--tokenizer_bin", default=os.path.join(ROOT, "checkpoints/export/vocab8192/tokenizer.bin"))
+    ap.add_argument("--bin", default=os.path.join(ROOT, "checkpoints/export/QA4_v8k_L24_e16_t2.bin"))
+    ap.add_argument("--tokenizer_bin", default=os.path.join(ROOT, "checkpoints/export/vocab8192_v4/tokenizer.bin"))
     ap.add_argument("--grammar_bin", default=os.path.join(ROOT, "checkpoints/constrained/grammar_v2.bin"))
     ap.add_argument("--configs", default="ternary,demo",
                     help="ternary = defaults+ternary, demo = defaults+ternary+demo")

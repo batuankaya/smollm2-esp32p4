@@ -117,9 +117,9 @@ def main():
     except Exception:  # noqa: BLE001
         pass
     ap = argparse.ArgumentParser()
-    ap.add_argument("--bin", default=os.path.join(ROOT, "checkpoints/export/QA_v8k_L24_t2.bin"))
-    ap.add_argument("--hf", default=os.path.join(ROOT, "checkpoints/qat/QA_v8k_L24/best"))
-    ap.add_argument("--tokenizer_bin", default=os.path.join(ROOT, "checkpoints/export/vocab8192/tokenizer.bin"))
+    ap.add_argument("--bin", default=os.path.join(ROOT, "checkpoints/export/QA4_v8k_L24_e16_t2.bin"))
+    ap.add_argument("--hf", default=os.path.join(ROOT, "checkpoints/qat_v4/QA4_v8k_L24_e16/best"))
+    ap.add_argument("--tokenizer_bin", default=os.path.join(ROOT, "checkpoints/export/vocab8192_v4/tokenizer.bin"))
     ap.add_argument("--grammar_bin", default=os.path.join(ROOT, "checkpoints/constrained/grammar_v2.bin"))
     ap.add_argument("--runt", default=os.path.join(ROOT, "export/c_ref/runt" + EXE))
     ap.add_argument("--n", type=int, default=48)
@@ -187,7 +187,8 @@ def main():
     with open(sent2, "w", encoding="utf-8", newline="\n") as f:
         f.write("".join(t + "\n" for t in e2e))
     cases2 = parse_cases(run([exe, "-b", bpe, "-f", sent2, "-z", args.tokenizer_bin, "-m", args.bin,
-                              "-g", args.grammar_bin, "-n", str(args.n), "-S", str(args.seq_cap), "-e", str(eos)]))
+                              "-g", args.grammar_bin, "-n", str(args.n), "-S", str(args.seq_cap), "-e", str(eos),
+                              "-P", "1"]))  # firmware gibi sabit onek KV onbellegi acik
     for i, (text, c) in enumerate(zip(e2e, cases2)):
         clean = c["CLEAN_TEXT"]
         hf = EC.encode_prompt(tok, clean)
