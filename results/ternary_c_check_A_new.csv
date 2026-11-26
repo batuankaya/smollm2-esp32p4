@@ -1,0 +1,41 @@
+timestamp,prompt,format,reference,model_bin,n_prompt_tokens,n_tokens,n_match,first_mismatch,max_abs_logit_diff_first_step,max_abs_logit_diff_matched,hf_top2_margin_at_mismatch,ref_fp32_vs_fp64_first_step,c_text_ok,ref_fp32_vs_fp64_n_match,min_ref_top2_margin,hf_model
+2026-11-27T00:26:50,Wake me up at 6:30 tomorrow,v3_ternary,qat_fp32emb,QA4_v8k_L24_e16_t2.bin,31,48,48,-1,0.38797,0.74538,,0.315043,True,48,0.11023,checkpoints/qat_v4/QA4_v8k_L24_e16/best
+2026-11-27T00:26:50,Wake me up at 6:30 tomorrow,v3_ternary,qat_emb8,QA4_v8k_L24_e16_t2.bin,31,48,48,-1,0.563025,0.563025,,0.596089,True,48,0.222939,checkpoints/qat_v4/QA4_v8k_L24_e16/best
+2026-11-27T00:26:50,set an alarm for 7 am,v3_ternary,qat_fp32emb,QA4_v8k_L24_e16_t2.bin,27,48,48,-1,0.961948,0.961948,,0.493097,True,28,0.0929928,checkpoints/qat_v4/QA4_v8k_L24_e16/best
+2026-11-27T00:26:50,set an alarm for 7 am,v3_ternary,qat_emb8,QA4_v8k_L24_e16_t2.bin,27,48,48,-1,0.281129,0.523546,,0.316692,True,48,0.134871,checkpoints/qat_v4/QA4_v8k_L24_e16/best
+2026-11-27T00:26:50,alarm at 9pm,v3_ternary,qat_fp32emb,QA4_v8k_L24_e16_t2.bin,26,48,28,28,0.607802,0.677285,0.159076,0.266602,True,31,0.110893,checkpoints/qat_v4/QA4_v8k_L24_e16/best
+2026-11-27T00:26:50,alarm at 9pm,v3_ternary,qat_emb8,QA4_v8k_L24_e16_t2.bin,26,48,28,28,0.607067,0.607067,0.00450325,0.510258,True,25,0.00450325,checkpoints/qat_v4/QA4_v8k_L24_e16/best
+2026-11-27T00:26:50,Can you set an alarm for quarter to eight?,v3_ternary,qat_fp32emb,QA4_v8k_L24_e16_t2.bin,30,48,41,41,0.602579,0.856071,0.254287,0.185305,True,48,0.254287,checkpoints/qat_v4/QA4_v8k_L24_e16/best
+2026-11-27T00:26:50,Can you set an alarm for quarter to eight?,v3_ternary,qat_emb8,QA4_v8k_L24_e16_t2.bin,30,48,41,41,0.451437,0.629839,0.269151,0.267077,True,41,0.269151,checkpoints/qat_v4/QA4_v8k_L24_e16/best
+2026-11-27T00:26:50,wake me at half past five every weekday,v3_ternary,qat_fp32emb,QA4_v8k_L24_e16_t2.bin,29,48,48,-1,0.647113,0.840755,,0.330206,True,48,0.342584,checkpoints/qat_v4/QA4_v8k_L24_e16/best
+2026-11-27T00:26:50,wake me at half past five every weekday,v3_ternary,qat_emb8,QA4_v8k_L24_e16_t2.bin,29,48,48,-1,0.409892,0.607251,,0.256036,True,48,0.0436907,checkpoints/qat_v4/QA4_v8k_L24_e16/best
+2026-11-27T00:26:50,I need to get up at 6 every day,v3_ternary,qat_fp32emb,QA4_v8k_L24_e16_t2.bin,30,48,48,-1,0.538087,0.893507,,0.154681,True,48,0.0687714,checkpoints/qat_v4/QA4_v8k_L24_e16/best
+2026-11-27T00:26:50,I need to get up at 6 every day,v3_ternary,qat_emb8,QA4_v8k_L24_e16_t2.bin,30,48,48,-1,0.461307,0.601418,,0.505443,True,48,0.244669,checkpoints/qat_v4/QA4_v8k_L24_e16/best
+2026-11-27T00:26:50,set alarm 10:15 pm,v3_ternary,qat_fp32emb,QA4_v8k_L24_e16_t2.bin,29,48,48,-1,0.776288,0.776288,,0.273273,True,48,0.120539,checkpoints/qat_v4/QA4_v8k_L24_e16/best
+2026-11-27T00:26:50,set alarm 10:15 pm,v3_ternary,qat_emb8,QA4_v8k_L24_e16_t2.bin,29,48,48,-1,0.511432,0.511432,,0.326526,True,48,0.102409,checkpoints/qat_v4/QA4_v8k_L24_e16/best
+2026-11-27T00:26:50,Alarm for noon please,v3_ternary,qat_fp32emb,QA4_v8k_L24_e16_t2.bin,25,48,48,-1,0.435812,0.756751,,0.546437,True,48,0.30838,checkpoints/qat_v4/QA4_v8k_L24_e16/best
+2026-11-27T00:26:50,Alarm for noon please,v3_ternary,qat_emb8,QA4_v8k_L24_e16_t2.bin,25,48,48,-1,0.444321,0.487275,,0.27713,True,48,0.128399,checkpoints/qat_v4/QA4_v8k_L24_e16/best
+2026-11-27T00:26:50,Set an alarm for midnight,v3_ternary,qat_fp32emb,QA4_v8k_L24_e16_t2.bin,25,48,48,-1,0.535191,0.759289,,0.570064,True,48,0.901905,checkpoints/qat_v4/QA4_v8k_L24_e16/best
+2026-11-27T00:26:50,Set an alarm for midnight,v3_ternary,qat_emb8,QA4_v8k_L24_e16_t2.bin,25,48,48,-1,0.346292,0.438516,,0.371802,True,48,0.775284,checkpoints/qat_v4/QA4_v8k_L24_e16/best
+2026-11-27T00:26:50,wake me up at seven thirty on weekends,v3_ternary,qat_fp32emb,QA4_v8k_L24_e16_t2.bin,28,48,48,-1,0.645657,0.734095,,0.456105,True,48,0.445202,checkpoints/qat_v4/QA4_v8k_L24_e16/best
+2026-11-27T00:26:50,wake me up at seven thirty on weekends,v3_ternary,qat_emb8,QA4_v8k_L24_e16_t2.bin,28,48,48,-1,0.671146,0.671146,,0.432131,True,48,0.162142,checkpoints/qat_v4/QA4_v8k_L24_e16/best
+2026-11-27T00:26:50,Set an alarm for 5:45 and call it gym,v3_ternary,qat_fp32emb,QA4_v8k_L24_e16_t2.bin,33,48,48,-1,0.434747,0.744002,,0.284182,True,48,0.476052,checkpoints/qat_v4/QA4_v8k_L24_e16/best
+2026-11-27T00:26:50,Set an alarm for 5:45 and call it gym,v3_ternary,qat_emb8,QA4_v8k_L24_e16_t2.bin,33,48,48,-1,0.303227,0.666386,,0.30008,True,48,0.490071,checkpoints/qat_v4/QA4_v8k_L24_e16/best
+2026-11-27T00:26:50,alarm for 6 am labeled take medicine,v3_ternary,qat_fp32emb,QA4_v8k_L24_e16_t2.bin,29,48,48,-1,0.924078,0.924078,,0.289056,True,48,0.406961,checkpoints/qat_v4/QA4_v8k_L24_e16/best
+2026-11-27T00:26:50,alarm for 6 am labeled take medicine,v3_ternary,qat_emb8,QA4_v8k_L24_e16_t2.bin,29,48,48,-1,0.46328,0.530504,,0.31031,True,48,0.390741,checkpoints/qat_v4/QA4_v8k_L24_e16/best
+2026-11-27T00:26:50,"Could you please wake me up at 8 in the morning, I have a big meeting",v3_ternary,qat_fp32emb,QA4_v8k_L24_e16_t2.bin,38,48,48,-1,0.785587,0.824104,,0.438431,True,48,0.168901,checkpoints/qat_v4/QA4_v8k_L24_e16/best
+2026-11-27T00:26:50,"Could you please wake me up at 8 in the morning, I have a big meeting",v3_ternary,qat_emb8,QA4_v8k_L24_e16_t2.bin,38,48,31,31,0.292829,0.489949,0.0949326,0.544848,True,31,0.0949326,checkpoints/qat_v4/QA4_v8k_L24_e16/best
+2026-11-27T00:26:50,set an alarm for six in the evening,v3_ternary,qat_fp32emb,QA4_v8k_L24_e16_t2.bin,28,48,48,-1,1.04368,1.04368,,0.521251,True,48,0.260343,checkpoints/qat_v4/QA4_v8k_L24_e16/best
+2026-11-27T00:26:50,set an alarm for six in the evening,v3_ternary,qat_emb8,QA4_v8k_L24_e16_t2.bin,28,48,48,-1,1.08828,1.08828,,0.430924,True,25,0.168366,checkpoints/qat_v4/QA4_v8k_L24_e16/best
+2026-11-27T00:26:50,sett an alarm for 4:20 am,v3_ternary,qat_fp32emb,QA4_v8k_L24_e16_t2.bin,31,48,25,25,1.02142,1.02142,0.373542,0.308091,True,48,0.373542,checkpoints/qat_v4/QA4_v8k_L24_e16/best
+2026-11-27T00:26:50,sett an alarm for 4:20 am,v3_ternary,qat_emb8,QA4_v8k_L24_e16_t2.bin,31,48,25,25,0.257083,0.508255,0.19878,0.407931,True,45,0.19878,checkpoints/qat_v4/QA4_v8k_L24_e16/best
+2026-11-27T00:26:50,wkae me up at 7,v3_ternary,qat_fp32emb,QA4_v8k_L24_e16_t2.bin,28,48,48,-1,0.878748,0.894078,,0.282506,True,48,0.0329304,checkpoints/qat_v4/QA4_v8k_L24_e16/best
+2026-11-27T00:26:50,wkae me up at 7,v3_ternary,qat_emb8,QA4_v8k_L24_e16_t2.bin,28,48,31,31,0.915933,0.915933,0.0791283,0.59862,True,48,0.0791283,checkpoints/qat_v4/QA4_v8k_L24_e16/best
+2026-11-27T00:26:50,Set an alarm for 7 am,v3_ternary,qat_fp32emb,QA4_v8k_L24_e16_t2.bin,27,48,48,-1,0.568663,0.799476,,0.370738,True,48,0.0534554,checkpoints/qat_v4/QA4_v8k_L24_e16/best
+2026-11-27T00:26:50,Set an alarm for 7 am,v3_ternary,qat_emb8,QA4_v8k_L24_e16_t2.bin,27,48,48,-1,0.514404,0.641361,,0.818659,True,48,0.188156,checkpoints/qat_v4/QA4_v8k_L24_e16/best
+2026-11-27T00:26:50,Turn off the living room lights,v3_ternary,qat_fp32emb,QA4_v8k_L24_e16_t2.bin,26,48,23,23,0.591561,0.756743,0.0576553,0.628097,True,48,0.0576553,checkpoints/qat_v4/QA4_v8k_L24_e16/best
+2026-11-27T00:26:50,Turn off the living room lights,v3_ternary,qat_emb8,QA4_v8k_L24_e16_t2.bin,26,48,23,23,0.534743,0.64336,0.0107441,0.437402,True,23,0.0107441,checkpoints/qat_v4/QA4_v8k_L24_e16/best
+2026-11-27T00:26:50,Start a 10 minute timer for the pasta,v3_ternary,qat_fp32emb,QA4_v8k_L24_e16_t2.bin,31,48,23,23,0.673569,0.863384,0.366943,0.723787,True,48,0.366943,checkpoints/qat_v4/QA4_v8k_L24_e16/best
+2026-11-27T00:26:50,Start a 10 minute timer for the pasta,v3_ternary,qat_emb8,QA4_v8k_L24_e16_t2.bin,31,48,23,23,0.782022,0.782022,0.173338,0.74168,True,48,0.173338,checkpoints/qat_v4/QA4_v8k_L24_e16/best
+2026-11-27T00:26:50,What is the capital of France?,v3_ternary,qat_fp32emb,QA4_v8k_L24_e16_t2.bin,27,48,48,-1,0.658518,1.12855,,0.214602,True,23,0.050209,checkpoints/qat_v4/QA4_v8k_L24_e16/best
+2026-11-27T00:26:50,What is the capital of France?,v3_ternary,qat_emb8,QA4_v8k_L24_e16_t2.bin,27,48,48,-1,0.633113,0.665532,,0.490138,True,23,0.0603981,checkpoints/qat_v4/QA4_v8k_L24_e16/best

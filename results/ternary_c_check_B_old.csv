@@ -1,0 +1,49 @@
+timestamp,prompt,format,reference,model_bin,n_prompt_tokens,n_tokens,n_match,first_mismatch,max_abs_logit_diff_first_step,max_abs_logit_diff_matched,hf_top2_margin_at_mismatch,ref_fp32_vs_fp64_first_step,c_text_ok,ref_fp32_vs_fp64_n_match,min_ref_top2_margin,hf_model
+2026-11-27T00:23:54,The capital of France is,v3_ternary,qat_fp32emb,QB_v8k_L24_1B_ramp_t2.bin,5,64,34,34,0.38769,0.755909,0.123034,0.282639,True,5,0.00200891,checkpoints/qat_v4/QB_v8k_L24_1B_ramp/best
+2026-11-27T00:23:54,The capital of France is,v3_ternary,qat_emb8,QB_v8k_L24_1B_ramp_t2.bin,5,64,34,34,0.164062,0.461082,0.0814524,0.225765,True,64,0.0814524,checkpoints/qat_v4/QB_v8k_L24_1B_ramp/best
+2026-11-27T00:23:54,"Once upon a time,",v3_ternary,qat_fp32emb,QB_v8k_L24_1B_ramp_t2.bin,5,64,8,8,0.530909,0.672867,0.0774517,0.210364,True,47,0.0278311,checkpoints/qat_v4/QB_v8k_L24_1B_ramp/best
+2026-11-27T00:23:54,"Once upon a time,",v3_ternary,qat_emb8,QB_v8k_L24_1B_ramp_t2.bin,5,64,3,3,0.256625,0.430405,0.0433259,0.276225,True,3,0.0433259,checkpoints/qat_v4/QB_v8k_L24_1B_ramp/best
+2026-11-27T00:23:54,Water boils at,v3_ternary,qat_fp32emb,QB_v8k_L24_1B_ramp_t2.bin,5,64,18,18,0.35196,0.557744,0.0235023,0.2426,True,61,0.0235023,checkpoints/qat_v4/QB_v8k_L24_1B_ramp/best
+2026-11-27T00:23:54,Water boils at,v3_ternary,qat_emb8,QB_v8k_L24_1B_ramp_t2.bin,5,64,64,-1,0.372251,0.569333,,0.252116,True,8,0.0339804,checkpoints/qat_v4/QB_v8k_L24_1B_ramp/best
+2026-11-27T00:23:54,The theory of relativity,v3_ternary,qat_fp32emb,QB_v8k_L24_1B_ramp_t2.bin,6,64,31,31,0.313057,0.727614,0.0665169,0.153556,True,64,0.0438128,checkpoints/qat_v4/QB_v8k_L24_1B_ramp/best
+2026-11-27T00:23:54,The theory of relativity,v3_ternary,qat_emb8,QB_v8k_L24_1B_ramp_t2.bin,6,64,64,-1,0.164923,0.604122,,0.148634,True,64,0.0438058,checkpoints/qat_v4/QB_v8k_L24_1B_ramp/best
+2026-11-27T00:23:54,The Roman Empire was,v3_ternary,qat_fp32emb,QB_v8k_L24_1B_ramp_t2.bin,4,64,3,3,0.466497,0.466497,0.0831699,1.12381e-05,True,64,0.0492492,checkpoints/qat_v4/QB_v8k_L24_1B_ramp/best
+2026-11-27T00:23:54,The Roman Empire was,v3_ternary,qat_emb8,QB_v8k_L24_1B_ramp_t2.bin,4,64,64,-1,0.221334,0.703149,,0.261251,True,3,0.00753784,checkpoints/qat_v4/QB_v8k_L24_1B_ramp/best
+2026-11-27T00:23:54,"In the beginning, there was",v3_ternary,qat_fp32emb,QB_v8k_L24_1B_ramp_t2.bin,6,64,64,-1,0.315483,1.23283,,0.190962,True,64,0.0987539,checkpoints/qat_v4/QB_v8k_L24_1B_ramp/best
+2026-11-27T00:23:54,"In the beginning, there was",v3_ternary,qat_emb8,QB_v8k_L24_1B_ramp_t2.bin,6,64,64,-1,0.20482,0.845339,,0.204812,True,64,0.0174961,checkpoints/qat_v4/QB_v8k_L24_1B_ramp/best
+2026-11-27T00:23:54,The quick brown fox,v3_ternary,qat_fp32emb,QB_v8k_L24_1B_ramp_t2.bin,5,64,64,-1,0.414073,0.680689,,0.296589,True,51,0.00247622,checkpoints/qat_v4/QB_v8k_L24_1B_ramp/best
+2026-11-27T00:23:54,The quick brown fox,v3_ternary,qat_emb8,QB_v8k_L24_1B_ramp_t2.bin,5,64,31,31,0.202918,0.585,0.0860124,0.0742555,True,31,0.0321894,checkpoints/qat_v4/QB_v8k_L24_1B_ramp/best
+2026-11-27T00:23:54,Photosynthesis is the process by which,v3_ternary,qat_fp32emb,QB_v8k_L24_1B_ramp_t2.bin,12,64,64,-1,0.438689,0.679666,,0.30222,True,64,0.0799904,checkpoints/qat_v4/QB_v8k_L24_1B_ramp/best
+2026-11-27T00:23:54,Photosynthesis is the process by which,v3_ternary,qat_emb8,QB_v8k_L24_1B_ramp_t2.bin,12,64,64,-1,0.209085,0.48819,,0.438133,True,64,0.166922,checkpoints/qat_v4/QB_v8k_L24_1B_ramp/best
+2026-11-27T00:23:54,"One day, a little girl named Lily",v3_ternary,qat_fp32emb,QB_v8k_L24_1B_ramp_t2.bin,8,64,12,12,0.540741,0.630009,0.0679669,0.296517,True,33,0.0679669,checkpoints/qat_v4/QB_v8k_L24_1B_ramp/best
+2026-11-27T00:23:54,"One day, a little girl named Lily",v3_ternary,qat_emb8,QB_v8k_L24_1B_ramp_t2.bin,8,64,64,-1,0.258028,0.623683,,0.378452,True,17,0.039269,checkpoints/qat_v4/QB_v8k_L24_1B_ramp/best
+2026-11-27T00:23:54,The largest planet in the solar system is,v3_ternary,qat_fp32emb,QB_v8k_L24_1B_ramp_t2.bin,8,64,15,15,0.459245,0.775511,0.0531988,0.295672,True,64,0.0531988,checkpoints/qat_v4/QB_v8k_L24_1B_ramp/best
+2026-11-27T00:23:54,The largest planet in the solar system is,v3_ternary,qat_emb8,QB_v8k_L24_1B_ramp_t2.bin,8,64,64,-1,0.307945,0.668314,,0.307943,True,64,0.0407286,checkpoints/qat_v4/QB_v8k_L24_1B_ramp/best
+2026-11-27T00:23:54,Albert Einstein was born in,v3_ternary,qat_fp32emb,QB_v8k_L24_1B_ramp_t2.bin,9,64,4,4,0.494396,0.579198,0.0161533,0.272494,True,9,0.0161533,checkpoints/qat_v4/QB_v8k_L24_1B_ramp/best
+2026-11-27T00:23:54,Albert Einstein was born in,v3_ternary,qat_emb8,QB_v8k_L24_1B_ramp_t2.bin,9,64,4,4,0.347162,0.501889,0.0256729,0.300996,True,4,0.0256729,checkpoints/qat_v4/QB_v8k_L24_1B_ramp/best
+2026-11-27T00:23:54,"To make a good cup of tea, you",v3_ternary,qat_fp32emb,QB_v8k_L24_1B_ramp_t2.bin,10,64,6,6,0.367194,0.594488,0.0397177,0.261922,True,6,0.0397177,checkpoints/qat_v4/QB_v8k_L24_1B_ramp/best
+2026-11-27T00:23:54,"To make a good cup of tea, you",v3_ternary,qat_emb8,QB_v8k_L24_1B_ramp_t2.bin,10,64,64,-1,0.262128,0.592628,,0.248892,True,63,0.0613356,checkpoints/qat_v4/QB_v8k_L24_1B_ramp/best
+2026-11-27T00:32:15,The capital of France is,v3_ternary,qat_fp32emb,QB_v8k_L24_1B_ramp_t2.bin,5,32,32,-1,0.38769,0.735973,,0.282639,True,5,0.00200891,checkpoints/qat_v4/QB_v8k_L24_1B_ramp/best
+2026-11-27T00:32:15,The capital of France is,v3_ternary,qat_emb8,QB_v8k_L24_1B_ramp_t2.bin,5,32,32,-1,0.164062,0.432917,,0.225765,True,32,0.14043,checkpoints/qat_v4/QB_v8k_L24_1B_ramp/best
+2026-11-27T00:32:15,"Once upon a time,",v3_ternary,qat_fp32emb,QB_v8k_L24_1B_ramp_t2.bin,5,32,8,8,0.530909,0.672867,0.0774517,0.210364,True,32,0.0278311,checkpoints/qat_v4/QB_v8k_L24_1B_ramp/best
+2026-11-27T00:32:15,"Once upon a time,",v3_ternary,qat_emb8,QB_v8k_L24_1B_ramp_t2.bin,5,32,3,3,0.256625,0.430405,0.0433259,0.276225,True,3,0.0433259,checkpoints/qat_v4/QB_v8k_L24_1B_ramp/best
+2026-11-27T00:32:15,Water boils at,v3_ternary,qat_fp32emb,QB_v8k_L24_1B_ramp_t2.bin,5,32,18,18,0.35196,0.557744,0.0235023,0.2426,True,32,0.0235023,checkpoints/qat_v4/QB_v8k_L24_1B_ramp/best
+2026-11-27T00:32:15,Water boils at,v3_ternary,qat_emb8,QB_v8k_L24_1B_ramp_t2.bin,5,32,32,-1,0.372251,0.551595,,0.252116,True,8,0.0339804,checkpoints/qat_v4/QB_v8k_L24_1B_ramp/best
+2026-11-27T00:32:15,The theory of relativity,v3_ternary,qat_fp32emb,QB_v8k_L24_1B_ramp_t2.bin,6,32,31,31,0.313057,0.727614,0.0665169,0.153556,True,32,0.0438128,checkpoints/qat_v4/QB_v8k_L24_1B_ramp/best
+2026-11-27T00:32:15,The theory of relativity,v3_ternary,qat_emb8,QB_v8k_L24_1B_ramp_t2.bin,6,32,32,-1,0.164923,0.483803,,0.148634,True,32,0.0438058,checkpoints/qat_v4/QB_v8k_L24_1B_ramp/best
+2026-11-27T00:32:15,The Roman Empire was,v3_ternary,qat_fp32emb,QB_v8k_L24_1B_ramp_t2.bin,4,32,3,3,0.466497,0.466497,0.0831699,1.12381e-05,True,32,0.0492492,checkpoints/qat_v4/QB_v8k_L24_1B_ramp/best
+2026-11-27T00:32:15,The Roman Empire was,v3_ternary,qat_emb8,QB_v8k_L24_1B_ramp_t2.bin,4,32,32,-1,0.221334,0.412217,,0.261251,True,3,0.00753784,checkpoints/qat_v4/QB_v8k_L24_1B_ramp/best
+2026-11-27T00:32:15,"In the beginning, there was",v3_ternary,qat_fp32emb,QB_v8k_L24_1B_ramp_t2.bin,6,32,32,-1,0.315483,0.599234,,0.190962,True,32,0.0987539,checkpoints/qat_v4/QB_v8k_L24_1B_ramp/best
+2026-11-27T00:32:15,"In the beginning, there was",v3_ternary,qat_emb8,QB_v8k_L24_1B_ramp_t2.bin,6,32,32,-1,0.20482,0.7106,,0.204812,True,32,0.0351543,checkpoints/qat_v4/QB_v8k_L24_1B_ramp/best
+2026-11-27T00:32:15,The quick brown fox,v3_ternary,qat_fp32emb,QB_v8k_L24_1B_ramp_t2.bin,5,32,32,-1,0.414073,0.515993,,0.296589,True,32,0.0535421,checkpoints/qat_v4/QB_v8k_L24_1B_ramp/best
+2026-11-27T00:32:15,The quick brown fox,v3_ternary,qat_emb8,QB_v8k_L24_1B_ramp_t2.bin,5,32,31,31,0.202918,0.585,0.0860124,0.0742555,True,31,0.0321894,checkpoints/qat_v4/QB_v8k_L24_1B_ramp/best
+2026-11-27T00:32:15,Photosynthesis is the process by which,v3_ternary,qat_fp32emb,QB_v8k_L24_1B_ramp_t2.bin,12,32,32,-1,0.438689,0.679666,,0.30222,True,32,0.0799904,checkpoints/qat_v4/QB_v8k_L24_1B_ramp/best
+2026-11-27T00:32:15,Photosynthesis is the process by which,v3_ternary,qat_emb8,QB_v8k_L24_1B_ramp_t2.bin,12,32,32,-1,0.209085,0.48819,,0.438133,True,32,0.166922,checkpoints/qat_v4/QB_v8k_L24_1B_ramp/best
+2026-11-27T00:32:15,"One day, a little girl named Lily",v3_ternary,qat_fp32emb,QB_v8k_L24_1B_ramp_t2.bin,8,32,12,12,0.540741,0.630009,0.0679669,0.296517,True,32,0.0679669,checkpoints/qat_v4/QB_v8k_L24_1B_ramp/best
+2026-11-27T00:32:15,"One day, a little girl named Lily",v3_ternary,qat_emb8,QB_v8k_L24_1B_ramp_t2.bin,8,32,32,-1,0.258028,0.499409,,0.378452,True,17,0.039269,checkpoints/qat_v4/QB_v8k_L24_1B_ramp/best
+2026-11-27T00:32:15,The largest planet in the solar system is,v3_ternary,qat_fp32emb,QB_v8k_L24_1B_ramp_t2.bin,8,32,15,15,0.459245,0.775511,0.0531988,0.295672,True,32,0.0531988,checkpoints/qat_v4/QB_v8k_L24_1B_ramp/best
+2026-11-27T00:32:15,The largest planet in the solar system is,v3_ternary,qat_emb8,QB_v8k_L24_1B_ramp_t2.bin,8,32,32,-1,0.307945,0.668314,,0.307943,True,32,0.0407286,checkpoints/qat_v4/QB_v8k_L24_1B_ramp/best
+2026-11-27T00:32:15,Albert Einstein was born in,v3_ternary,qat_fp32emb,QB_v8k_L24_1B_ramp_t2.bin,9,32,4,4,0.494396,0.579198,0.0161533,0.272494,True,9,0.0161533,checkpoints/qat_v4/QB_v8k_L24_1B_ramp/best
+2026-11-27T00:32:15,Albert Einstein was born in,v3_ternary,qat_emb8,QB_v8k_L24_1B_ramp_t2.bin,9,32,4,4,0.347162,0.501889,0.0256729,0.300996,True,4,0.0256729,checkpoints/qat_v4/QB_v8k_L24_1B_ramp/best
+2026-11-27T00:32:15,"To make a good cup of tea, you",v3_ternary,qat_fp32emb,QB_v8k_L24_1B_ramp_t2.bin,10,32,6,6,0.367194,0.594488,0.0397177,0.261922,True,6,0.0397177,checkpoints/qat_v4/QB_v8k_L24_1B_ramp/best
+2026-11-27T00:32:15,"To make a good cup of tea, you",v3_ternary,qat_emb8,QB_v8k_L24_1B_ramp_t2.bin,10,32,32,-1,0.262128,0.545377,,0.248892,True,32,0.0866189,checkpoints/qat_v4/QB_v8k_L24_1B_ramp/best

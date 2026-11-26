@@ -36,6 +36,7 @@
 #include <math.h>
 #include <stdint.h>
 #include "common.h"
+#include "../../firmware/llm_p4/main/llm_math.h" /* firmware ile ayni deterministik expf/sinf/cosf/pow */
 
 #ifndef RUNT_MATMUL
 #define RUNT_MATMUL 1   /* 0: LUT + 4 carp-topla (en basit); 1: satiri once int8'e ac, sonra duz nokta carpim */
@@ -286,7 +287,7 @@ static void build_transformer(Transformer *t, const char *path) {
     malloc_run_state(&t->state, p);
     /* RoPE frekanslari bir kez (HF: inv_freq = 1 / theta^(2j/head_size), fp32) */
     for (int j = 0; j < head_size / 2; j++)
-        t->state.inv_freq[j] = 1.0f / powf(t->rope_theta, (float)(2 * j) / (float)head_size);
+        t->state.inv_freq[j] = llm_inv_pow(t->rope_theta, (float)(2 * j) / (float)head_size);
     if (version == 4)
         fprintf(stderr, "v4: grup=%d (%s olcek), int8 katman %d/%d\n", t->group_size,
                 t->scale_fp16 ? "fp16" : "fp32", t->n_int8, p->n_layers);
@@ -317,7 +318,7 @@ static void softmax(float *x, int size) {
     float max_val = x[0];
     for (int i = 1; i < size; i++) if (x[i] > max_val) max_val = x[i];
     float sum = 0.0f;
-    for (int i = 0; i < size; i++) { x[i] = expf(x[i] - max_val); sum += x[i]; }
+    for (int i = 0; i < size; i++) { x[i] = llm_expf(x[i] - max_val); sum += x[i]; }
     for (int i = 0; i < size; i++) x[i] /= sum;
 }
 
@@ -535,8 +536,8 @@ static float *forward(void *model, int token, int pos) {
     /* bu pozisyonun RoPE cos/sin'i: tum katmanlar ve head'ler icin bir kez */
     for (int j = 0; j < head_size / 2; j++) {
         float ang = (float)pos * s->inv_freq[j];
-        s->rope_cs[2 * j] = cosf(ang);
-        s->rope_cs[2 * j + 1] = sinf(ang);
+        s->rope_cs[2 * j] = llm_cosf(ang);
+        s->rope_cs[2 * j + 1] = llm_sinf(ang);
     }
 
     for (int l = 0; l < p->n_layers; l++) {
@@ -591,7 +592,7 @@ static float *forward(void *model, int token, int pos) {
         bitlinear(t, s->hb2, a, w->w3 + l, dim, hidden_dim);
         for (int i = 0; i < hidden_dim; i++) {
             float val = s->hb[i];
-            val *= (1.0f / (1.0f + expf(-val)));
+            val *= (1.0f / (1.0f + llm_expf(-val)));
             s->hb[i] = val * s->hb2[i];
         }
         bitlinear(t, s->xb, act_in(t, s->hb, hidden_dim), w->w2 + l, hidden_dim, dim);

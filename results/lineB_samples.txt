@@ -1,0 +1,67 @@
+# Hat B (base, ternary QAT 8k x 24) PC ornekleri: runt.exe greedy, en fazla 64 token, EOS (id 0) ya da sinirda durur
+# model=QB_v8k_L24_1B_ramp_t2.bin
+
+### [The capital of France is] (64 token)
+The capital of France is the capital of the United Kingdom.
+
+The first recorded mention of the city was in 1066, when the king of France, Louis XV, was in the hands of the king of England. The city was named after the king of England, who was the first king of France to be named
+
+### [Once upon a time,] (64 token)
+Once upon a time, there was a curious little girl named Lily who loved exploring the world around her. One day, she asked her mom, "Momma, what is a book?" Her mom explained that books were special books that people read to learn new things.
+
+Lily asked, "Momma, what is a
+
+### [Water boils at] (64 token)
+Water boils at 100°C (160°F) for 10 minutes, then cool down to 100°C (160°F) for 10 minutes.
+
+Step 3: Pre-heating the Boil
+Pour the water into the pot,
+
+### [The theory of relativity] (64 token)
+The theory of relativity is based on the idea that the universe is in a constant state of motion. This state of motion is called the constant state of motion.
+
+The theory of relativity is based on the idea that the universe is in a constant state of motion. This state of motion is called the constant state of motion.
+
+### [The Roman Empire was] (64 token)
+The Roman Empire was a great power that had a great impact on the world.
+
+The Roman Empire was a great power that had a great impact on the world. The Roman Empire was a great power that had a great impact on the world. The Roman Empire was a great power that had a great impact on the world. The Roman
+
+### [In the beginning, there was] (64 token)
+In the beginning, there was a small town called Harmonyville. It was home to many different animals who lived together in harmony. One day, a little girl named Lily asked her mother, "Momma, why do we have so many friends?" Her mother replied, "Well Lily, every animal has something special to offer. Just
+
+### [The quick brown fox] (64 token)
+The quick brown foxes are the most common.
+
+The foxes are also known as the "foxes of the world" because they are the most common of all the foxes in the world. They are the most common in the United States, Canada, and the Caribbean.
+
+The foxes are
+
+### [Photosynthesis is the process by which] (64 token)
+Photosynthesis is the process by which plants use light to produce energy.
+
+The process of photosynthesis is called photosynthesis.
+
+The process of photosynthesis is called photosynthesis.
+
+The process of photosynthesis is
+
+### [One day, a little girl named Lily] (64 token)
+One day, a little girl named Lily asked her mom, "Momma, what is a doctor?" Her mom explained, "A doctor is someone who helps people feel better when they're sick or need treatment. They might give medicine to help them feel better, or they may give them medicine to help them feel better."
+
+"But why do
+
+### [The largest planet in the solar system is] (64 token)
+The largest planet in the solar system is the Sun.
+
+The Sun is the largest planet in the solar system. It is the largest planet in the solar system. It is the largest planet in the solar system. It is the largest planet in the solar system.
+
+The Sun is the largest planet in the solar system. It is the largest planet
+
+### [Albert Einstein was born in] (64 token)
+Albert Einstein was born in 1890 in the United States. He was a prominent figure in the early 20th century, and was a prominent figure in the early 20th century. He was a prominent figure in the early 20th century, and was a prominent figure in the early 20th
+
+### [To make a good cup of tea, you] (64 token)
+To make a good cup of tea, you can use a cup of coffee, a cup of coffee, or a cup of coffee.
+
+Now, let's talk about how to make a cup of tea. First, you need to make a cup of coffee. You can make a cup of coffee by adding a cup of water to a glass of water

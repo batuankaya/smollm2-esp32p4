@@ -92,6 +92,8 @@ def main():
     ap.add_argument("--n_test", type=int, default=16)
     ap.add_argument("--n", type=int, default=48, help="uretilecek token (EOS'ta durmadan)")
     ap.add_argument("--out", default=os.path.join(ROOT, "results/ternary_c_check.csv"))
+    ap.add_argument("--plain_prompts", help="duz metin prompt dosyasi (satir basina bir prompt): sohbet sablonu YOK, "
+                    "test seti/GENERAL kullanilmaz (hat B base modeli)")
     ap.add_argument("--constrained", action="store_true")
     ap.add_argument("--schema", default=os.path.join(ROOT, "train/schema.py"))
     ap.add_argument("--grammar_bin", default=os.path.join(ROOT, "checkpoints/constrained/grammar_v2.bin"))
@@ -117,13 +119,17 @@ def main():
     tmp = os.path.join(ROOT, "checkpoints/export/tmp")
     os.makedirs(tmp, exist_ok=True)
 
-    with open(args.test, encoding="utf-8") as f:
-        texts = [json.loads(l)["text"] for l in f if l.strip()][:args.n_test]
-    texts += GENERAL
+    if args.plain_prompts:
+        with open(args.plain_prompts, encoding="utf-8") as f:
+            texts = [l.strip() for l in f if l.strip()]
+    else:
+        with open(args.test, encoding="utf-8") as f:
+            texts = [json.loads(l)["text"] for l in f if l.strip()][:args.n_test]
+        texts += GENERAL
 
     rows, stamp = [], datetime.now().isoformat(timespec="seconds")
     for text in texts:
-        ids = EC.encode_prompt(tok, text)
+        ids = tok.encode(text, add_special_tokens=False) if args.plain_prompts else EC.encode_prompt(tok, text)
         ref_out = {name: hf_greedy(m, ids, args.n) for name, m in refs.items()}
         floor, floor_tok = {}, {}
         for name, m in refs.items():

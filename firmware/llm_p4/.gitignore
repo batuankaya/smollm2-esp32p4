@@ -13,3 +13,6 @@ dependencies.lock
 models/*
 # PC test derleme ciktilari / loglar
 test/out/
+sdkconfig.lineB
+sdkconfig.lineB.old
+test/out_lineB/

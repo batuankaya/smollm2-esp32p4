@@ -1,0 +1,19 @@
+# Hat B (base, serbest metin, sohbet sablonu YOK, gramer YOK) ternary v3 8k x 24 -- ayri derleme.
+# Hat A (sdkconfig.defaults.ternary / build_t, demo / build_demo) dosyalarina dokunmaz.
+#   idf.py -B build_b -D SDKCONFIG=sdkconfig.lineB -D "SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.defaults.ternary;sdkconfig.defaults.lineB" build
+# Once: python firmware/llm_p4/test/check_lineB_pc.py  (models/tok_lineB.bin, models/prompts_lineB.txt)
+# Bu dosya ternary defaults'tan SONRA okunur ve hat A degerlerini ezer.
+CONFIG_LLM_PART_MODEL_FILE="../../checkpoints/export/QB_v8k_L24_1B_ramp_t2.bin"
+CONFIG_LLM_PART_TOKENIZER_NAME="tok_lineB.bin"
+CONFIG_LLM_PART_PROMPTS_NAME="prompts_lineB.txt"
+# Gramer kapali: yalnizca plain mod (duz prompt -> greedy devam)
+CONFIG_LLM_GRAMMAR=n
+# Sabit onek onbellegi kapali (prompt'larin ortak sablon oneki yok)
+CONFIG_LLM_PREFIX_CACHE=n
+CONFIG_LLM_MAX_NEW=64
+# Base modelde EOS = <|endoftext|> (id 0)
+CONFIG_LLM_EOS_ID=0
+CONFIG_LLM_TERNARY_KERNEL_PIE=y
+CONFIG_LLM_CORES=2
+CONFIG_LLM_CORE_BENCH=y
+CONFIG_LLM_KERNEL_COMPARE=y

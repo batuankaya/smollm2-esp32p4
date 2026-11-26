@@ -126,8 +126,9 @@ def main():
         '{"intent": "set_timer", "minutes": 15}',
         "emoji 🙂 ve 中文 karakterler\n\tsekme",
     ]
-    msgs = [{"role": "user", "content": samples[0]}]
-    samples.append(tok.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True))
+    if tok.chat_template:  # base (sohbet sablonsuz) modellerde atla
+        msgs = [{"role": "user", "content": samples[0]}]
+        samples.append(tok.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True))
     n_sample_ok = 0
     for s in samples:
         ids = tok.encode(s, add_special_tokens=False)
