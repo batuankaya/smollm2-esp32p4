@@ -1,0 +1,22 @@
+{
+  "_comment": "Hat A v4 distillation (veri v4, seçim dev_v3 EM). ŞABLON: ${...} yer tutucularını train/pipeline_v4.py doldurur (V4_OUT altına _queues/ kopyası yazar ve run_queue.py'yi onunla çalıştırır). Doğrudan run_queue.py ile ÇALIŞTIRMA. --val = dev_v3: distill.py hat A en iyi checkpoint'i önce val EM (ilk val_em örnek), eşitlikte val loss ile seçer -> seçim dağılım dışı dev EM'i ile. Sıra önceliğe göre (v8k_L24 ESP'ye sığan).",
+  "defaults": {
+    "teacher_A": "${V4_OUT}/sft/smol360_v4",
+    "args": {"alpha": 0.5, "temperature": 2.0, "save_every": 335, "log_every": 20, "gpu_mem_frac": 0.55},
+    "args_A": {"batch_size": 32, "grad_accum": 1, "lr": 1e-4, "epochs": 5, "eval_every": 335,
+               "patience": 4, "val_max": 200, "val_em": 200,
+               "train": "${V4_TRAIN}", "val": "${V4_DEV}"},
+    "eval_args": {"test": "${V4_DEV}", "out": "${V4_OUT}/results/task_eval_v4.csv", "preds_dir": "${V4_OUT}/results/preds"},
+    "tag_prefix": "",
+    "summary_csv": "${V4_OUT}/results/distill_queue_v4.csv",
+    "max_retries": 1,
+    "delete_states": true
+  },
+  "candidates": [
+    {"name": "A4_v8k_L24",  "line": "A", "student": "${V4_OUT}/pruned/v8192_smol135v4_L24",  "out": "${V4_OUT}/distill/A4_v8k_L24",  "args": {"lr": 2e-4}},
+    {"name": "A4_v16k_L24", "line": "A", "student": "${V4_OUT}/pruned/v16384_smol135v4_L24", "out": "${V4_OUT}/distill/A4_v16k_L24", "args": {"lr": 2e-4}},
+    {"name": "A4_v16k_L30", "line": "A", "student": "${V4_OUT}/vocab16384/smol135_v4",       "out": "${V4_OUT}/distill/A4_v16k_L30"},
+    {"name": "A4_v8k_L30",  "line": "A", "student": "${V4_OUT}/vocab8192/smol135_v4",        "out": "${V4_OUT}/distill/A4_v8k_L30"},
+    {"name": "A4_v16k_L20", "line": "A", "student": "${V4_OUT}/pruned/v16384_smol135v4_L20", "out": "${V4_OUT}/distill/A4_v16k_L20", "args": {"lr": 2e-4}}
+  ]
+}

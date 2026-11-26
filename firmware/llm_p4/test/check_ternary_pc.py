@@ -19,6 +19,8 @@
 Kullanim (proje kokunden):
   python firmware/llm_p4/test/check_ternary_pc.py            # varsayilan: hat A 8k x 24
   python firmware/llm_p4/test/check_ternary_pc.py --bin checkpoints/export/QA_v8k_L20_t2.bin --hf checkpoints/qat/QA_v8k_L20/best
+  # v4 (grup olcegi / int8 katmanlar) modelleri, kart dosyalarina dokunmadan:
+  python firmware/llm_p4/test/check_ternary_pc.py --bin checkpoints/export/ptq_A2_v8k_L24_g128_v4.bin --no_board_files
 """
 import argparse
 import csv
@@ -111,6 +113,10 @@ def main():
     ap.add_argument("--expected", default=os.path.join(HERE, "expected_ternary.txt"))
     ap.add_argument("--models_dir", default=os.path.join(FW, "models"))
     ap.add_argument("--tag", default="v8k", help="models/ altindaki dosya adlari: tok_<tag>.bin, prompts_<tag>.txt")
+    ap.add_argument("--work_dir", default=os.path.join(HERE, "out"),
+                    help="derlenen host programlari + gecici logit dosyalari (paralel kosularda ayri klasor)")
+    ap.add_argument("--no_board_files", action="store_true",
+                    help="yalnizca PC karsilastirmasi: models/ ve expected dosyasina YAZMA (v4 varyant modelleri icin)")
     args = ap.parse_args()
 
     sys.path.insert(0, os.path.join(ROOT, "eval"))
@@ -126,7 +132,7 @@ def main():
     print(f"{len(prompts)} prompt, uzunluk {min(map(len, prompts))}..{max(map(len, prompts))} token, eos={eos}")
     assert max(map(len, prompts)) + args.n - 1 <= args.seq_cap, "seq_cap kucuk: prompt + n sigmiyor"
 
-    out_dir = os.path.join(HERE, "out")
+    out_dir = args.work_dir
     os.makedirs(out_dir, exist_ok=True)
     cc = find_cc()
     hosts = {}
@@ -202,6 +208,9 @@ def main():
               f"grammar {sum(r['identical'] for r in rr if r['mode'] == 'grammar')}/{len(texts)})")
     print(f"yazildi: {args.out}")
 
+    all_ok = all(r["identical"] for r in rows)
+    if args.no_board_files:
+        return 0 if all_ok else 1
     # --- kart icin dosyalar ---
     os.makedirs(args.models_dir, exist_ok=True)
     tok_name, gr_name, pr_name = f"tok_{args.tag}.bin", os.path.basename(args.grammar_bin), f"prompts_{args.tag}.txt"

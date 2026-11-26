@@ -159,6 +159,14 @@ TASARIM (sunum için)
         eğitimdeki kuantize forward'ın logit'leri birebir aynı (fp32).
       * Tamsayı dışa aktarma: python train/ternary.py export --model <best> --out x.safetensors
         (<ad>.t int8 ∈{-1,0,1}, <ad>.s fp32 ölçek; t·s == best/ ağırlığı doğrulanır).
+
+   g) Seçenekler (varsayılan kapalı; ayrıntı train/ternary.py başında):
+      --ternary_scale group --ternary_group G : (satır, G'lik giriş grubu) başı absmean ölçek.
+      --keep_int8_layers "0,23" : bu bloklar ternary değil satır başı absmax int8 (STE aynı).
+      --int8_lm_head : yalnızca bağlı olmayan lm_head (SmolLM2'de bağlı -> hata).
+      --ternary_scale_fp16 : grup ölçekleri forward'da fp16'ya yuvarlanır (export v4 fp16 saklar).
+      --resume: kayıtlı durumdaki kuantizasyon argümanları (QUANT_ARGS) şimdikiyle aynı olmalı.
+      Dışa aktarma: export_llama2c.py --version 4 (katman başı biçim + grup boyu başlıkta).
 """
 from __future__ import annotations
 
@@ -330,8 +338,15 @@ def _ternary(model, args):
     """Hafta 8 QAT: gövdedeki q/k/v/o/gate/up/down nn.Linear -> BitLinear (absmean + STE,
     train/ternary.py). Embedding ve bağlı lm_head dokunulmaz (int8, dışa aktarmada)."""
     import ternary
-    return ternary.apply_ternary(model, scale_mode=getattr(args, "ternary_scale", "row"),
-                                 act_quant=getattr(args, "act_quant", "int8"))
+    try:
+        return ternary.apply_ternary(model, scale_mode=getattr(args, "ternary_scale", "row"),
+                                     act_quant=getattr(args, "act_quant", "int8"),
+                                     group=getattr(args, "ternary_group", 0),
+                                     int8_layers=getattr(args, "keep_int8_layers", ""),
+                                     int8_lm_head=getattr(args, "int8_lm_head", False),
+                                     scale_fp16=getattr(args, "ternary_scale_fp16", False))
+    except ValueError as e:
+        raise SystemExit(str(e))
 
 
 # ====================================================================== kayıp
@@ -715,6 +730,26 @@ def set_rng_state(s):
         torch.cuda.set_rng_state_all(s["cuda"])
 
 
+# resume'da değişmemesi gereken kuantizasyon argümanları ve (eski durumlarda yoksa) varsayılanları
+QUANT_ARGS = {"student_transform": "none", "ternary_scale": "row", "ternary_group": 0, "keep_int8_layers": "",
+              "act_quant": "int8", "int8_lm_head": False, "ternary_scale_fp16": False}
+
+
+def check_resume_quant_args(saved_args, cur_args, path):
+    """Kayıtlı durumun kuantizasyon argümanları şimdikiyle aynı değilse açık mesajla çık
+    (gölge ağırlıklar farklı bir kuantizasyonla eğitilmiş olurdu)."""
+    def norm(k, v):
+        if k == "keep_int8_layers":
+            return ",".join(str(i) for i in sorted({int(x) for x in str(v).replace(" ", "").split(",") if x}))
+        return v
+    diff = [(k, norm(k, saved_args.get(k, d)), norm(k, cur_args.get(k, d))) for k, d in QUANT_ARGS.items()
+            if norm(k, saved_args.get(k, d)) != norm(k, cur_args.get(k, d))]
+    if diff:
+        raise SystemExit(f"--resume: {os.path.basename(str(path))} farklı kuantizasyon argümanlarıyla kaydedilmiş: "
+                         + "; ".join(f"--{k} kayıtlı={a!r} şimdi={b!r}" for k, a, b in diff)
+                         + " -> aynı argümanlarla devam edin ya da yeni klasör kullanın")
+
+
 def save_best(out, student, tok, meta, vocab_map_path):
     """En iyi model -> <out>/best (HF klasörü). best.tmp'ye yaz, sonra yer değiştir."""
     best, tmp, old = (os.path.join(out, x) for x in ("best", "best.tmp", "best.old"))
@@ -754,8 +789,16 @@ def parse_args(argv=None):
     ap.add_argument("--teacher", required=True)
     ap.add_argument("--vocab_map", default="", help="boşsa öğrenci klasöründen bulunur")
     ap.add_argument("--student_transform", default="none", help=f"{list(STUDENT_TRANSFORMS)}")
-    ap.add_argument("--ternary_scale", choices=["row", "tensor"], default="row",
-                    help="ternary: absmean ölçeği satır (çıkış kanalı) başı ya da matris başı")
+    ap.add_argument("--ternary_scale", choices=["row", "tensor", "group"], default="row",
+                    help="ternary: absmean ölçeği satır (çıkış kanalı) başı, matris başı ya da (satır, G'lik giriş grubu) başı")
+    ap.add_argument("--ternary_group", type=int, default=0,
+                    help="--ternary_scale group: G (giriş boyutu boyunca; 16'nın katı, ör. 64/128)")
+    ap.add_argument("--keep_int8_layers", default="",
+                    help='ternary: bu blokların lineerleri satır başı int8 kalır (karışık hassasiyet), ör. "0,23"')
+    ap.add_argument("--ternary_scale_fp16", action="store_true",
+                    help="--ternary_scale group: grup ölçeklerini forward'da fp16'ya yuvarla (cihazda fp16 saklanır)")
+    ap.add_argument("--int8_lm_head", action="store_true",
+                    help="ternary: bağlı OLMAYAN lm_head'i int8 sahte kuantize et (SmolLM2'de bağlı -> hata)")
     ap.add_argument("--act_quant", choices=["int8", "none"], default="int8",
                     help="ternary: lineer girdileri token başı absmax int8")
     ap.add_argument("--qat_ramp_steps", type=int, default=0,
@@ -881,6 +924,8 @@ def main(argv=None):
     # ---------------- veri
     pad_id = stok.pad_token_id if stok.pad_token_id is not None else stok.convert_tokens_to_ids("<|im_end|>")
     saved, saved_path = (mgr.load_latest() if args.resume else (None, None))
+    if saved is not None:
+        check_resume_quant_args(saved.get("args") or {}, vars(args), saved_path)
     if A:
         data = CommandData(stok, args.train, args.max_len, args.batch_size, args.seed)
         val_raw = load_jsonl(args.val)

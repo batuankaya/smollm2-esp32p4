@@ -36,3 +36,120 @@ timestamp,test,line,item,value,pass,detail
 2026-11-24T14:01:20,resume_ramp12,A/cpu,csv_rows_no_duplicates,18 rows (ref 18),1,
 2026-11-24T14:01:20,resume_ramp12,A/cpu,eval_rows_equal,True,1,"[('8', '14.07366', '0.0000', ''), ('16', '6.42269', '0.0000', '')]"
 2026-11-24T14:01:20,resume_ramp12,A/cpu,best_has_qat_config,True,1,C:\dl_proje\checkpoints\_test_qat\ramp12\A_cpu_ref\best
+2026-11-25T23:01:26,mixed,-,group_scale_is_group_absmean,"(24, 3)",1,"G=32, in=80 (son grup 16): s[i,g] == mean|W[i,g]|, grup içinde sabit, T∈{-1,0,1}, (out, ng)=(24,3)"
+2026-11-25T23:01:26,mixed,-,int8_weight_per_row_absmax,True,1,"Q∈[-127,127] tamsayı, s=max|W_i|/127, max|Q_i|=127"
+2026-11-25T23:01:26,mixed,-,forward_shape_and_ste_group,dW 0.0e+00 dx 0.0e+00,1,"çıkış (2,5,24); forward == F.linear(X_q, W_q); dL/dW_gölge == dL/dW_q, dL/dx == dL/dx_q"
+2026-11-25T23:01:26,mixed,-,forward_shape_and_ste_int8,dW 0.0e+00 dx 0.0e+00,1,"çıkış (2,5,24); forward == F.linear(X_q, W_q); dL/dW_gölge == dL/dW_q, dL/dx == dL/dx_q"
+2026-11-25T23:01:30,mixed,-,int8_lm_head_tied_rejected,True,1,tie_word_embeddings=True: lm_head = embedding (export zaten int8) -> ValueError
+2026-11-25T23:01:30,mixed,-,tiny_layout_and_reload,0.000e+00,1,"katman 0,2 int8, 1 grup ternary, lm_head int8 (act none); check_ternary_weights True (22); kaydet+load_qat_if_any max|Δlogit|"
+2026-11-25T23:01:30,mixed,-,export_ternary_mixed_exact,22 lineer,1,"<ad>.t * <ad>.s == best/ ağırlığı (grup ölçeği (out, ng), int8 satır ölçeği), .fmt doğru"
+2026-11-25T23:01:31,mixed,A,real_model_group128_int8_first_last,"140/140 gradyanlı, 14 int8",1,"checkpoints/distill/A2_v8k_L20/best: logit şekli (1, 11, 8192), loss 11.181, check_ternary_weights True"
+2026-11-25T23:21:17,values,A,weights_ternary_row,210/210 katman,1,"Wq/s ∈ {-1,0,1}; sıfır oranı 0.3180; 106168320 ağırlık"
+2026-11-25T23:21:17,values,A,scale_is_absmean_row,True,1,s == mean(|W|) (satır başı)
+2026-11-25T23:21:17,values,A,check_ternary_weights_row,210 katman,1,
+2026-11-25T23:21:18,values,A,act_int8_per_token,210 girdi,1,"q tamsayı ∈[-128,127], her token max|q|=127: True, yeniden kuantize sabit: True"
+2026-11-25T23:21:21,values,A,weights_ternary_tensor,210/210 katman,1,"Wq/s ∈ {-1,0,1}; sıfır oranı 0.3275; 106168320 ağırlık"
+2026-11-25T23:21:21,values,A,scale_is_absmean_tensor,True,1,s == mean(|W|) (matris başı)
+2026-11-25T23:21:22,values,A,check_ternary_weights_tensor,210 katman,1,
+2026-11-25T23:21:27,ste,-,ste_grad_equals_grad_wrt_quantized,dW 0.0e+00 dx 0.0e+00,1,dL/dW_gölge == dL/dW_q ve dL/dx == dL/dx_q (straight-through)
+2026-11-25T23:21:27,ste,-,without_ste_grad_nonzero_frac,0.000,1,karşı örnek: STE'siz W->round->W_q (ölçek sabit) yolunda gradyan tamamen 0 (round türevi 0) -> öğrenemez
+2026-11-25T23:21:35,ste,A,shadow_weights_receive_grad,140/140 katman,1,sıfır olmayan gradyanlı gölge ağırlık oranı 0.9991
+2026-11-25T23:22:08,ste,A,loss_decreases,24.7948 -> 13.1548,1,"12 adım, batch 8, lr 0.0005, ilk/son 3 adım ortalaması; tüm: [27.061, 25.452, 21.872, 24.385, 21.067, 18.218, 16.473, 14.204, 13.655, 13.096, 13.549, 12.82]"
+2026-11-25T23:22:42,evalcons,A,logits_best_reload_vs_train_forward,0.000e+00,1,"fp32 CPU, 16 val örneği, max|Δlogit| (eval yükleyicisi vs eğitimdeki kuantize forward)"
+2026-11-25T23:22:47,evalcons,A,greedy_outputs_equal,16/16,1,
+2026-11-25T23:22:48,evalcons,A,shadow_fp_vs_quantized_logit_diff,5.863e+01,1,bilgi: gölge fp ağırlıklarla ölçülseydi ne kadar farklı olurdu
+2026-11-25T23:22:49,evalcons,A,naive_load_without_hook_diff,2.611e+00,1,bilgi: load_qat_if_any çağrılmazsa (int8 aktivasyon yok) fark; eval scriptleri bu yüzden hook çağırır
+2026-11-25T23:22:52,evalcons,A,export_int8_times_scale_exact,140 lineer,1,"t∈{-1,0,1} int8, t*s == best/ ağırlığı == eğitimdeki W_q (bit-bit); sıfır oranı 0.3180"
+2026-11-25T23:22:57,evalcons,A,ptq_dir_reload_vs_inmemory,0.000e+00,1,
+2026-11-25T23:25:45,resume_default,A/cpu,killed,rc=1,1,step 8'te taskkill /F; kalan durumlar ['step_0000004.pt']
+2026-11-25T23:26:41,resume_default,A/cpu,resume_rc,0,1,"RESUME step_0000004.pt: adım 4, en iyi None, bad_evals 0, veri {""epoch"": 1, ""pos"": 32}, CSV'den 4 satır silindi"
+2026-11-25T23:26:42,resume_default,A/cpu,final_step,16 vs 16,1,
+2026-11-25T23:26:42,resume_default,A/cpu,max_abs_weight_diff,0.000e+00,1,0 = bit-bit aynı
+2026-11-25T23:26:42,resume_default,A/cpu,max_abs_adam_state_diff,0.000e+00,1,
+2026-11-25T23:26:42,resume_default,A/cpu,data_state_equal,True,1,"{""epoch"": 1, ""pos"": 128}"
+2026-11-25T23:26:42,resume_default,A/cpu,last_loss,10.853314 vs 10.853314,1,kl 4.121718/4.121718 ce 5.219754/5.219754
+2026-11-25T23:26:42,resume_default,A/cpu,csv_rows_no_duplicates,18 rows (ref 18),1,
+2026-11-25T23:26:42,resume_default,A/cpu,eval_rows_equal,True,1,"[('8', '8.37870', '0.0000', ''), ('16', '5.15045', '0.0000', '')]"
+2026-11-25T23:26:42,resume_default,A/cpu,best_has_qat_config,True,1,C:\dl_proje\checkpoints\_test_qat\default\A_cpu_ref\best
+2026-11-25T23:29:11,mixed,-,group_scale_is_group_absmean,"(24, 3)",1,"G=32, in=80 (son grup 16): s[i,g] == mean|W[i,g]|, grup içinde sabit, T∈{-1,0,1}, (out, ng)=(24,3)"
+2026-11-25T23:29:11,mixed,-,int8_weight_per_row_absmax,True,1,"Q∈[-127,127] tamsayı, s=max|W_i|/127, max|Q_i|=127"
+2026-11-25T23:29:11,mixed,-,forward_shape_and_ste_group,dW 0.0e+00 dx 0.0e+00,1,"çıkış (2,5,24); forward == F.linear(X_q, W_q); dL/dW_gölge == dL/dW_q, dL/dx == dL/dx_q"
+2026-11-25T23:29:11,mixed,-,forward_shape_and_ste_int8,dW 0.0e+00 dx 0.0e+00,1,"çıkış (2,5,24); forward == F.linear(X_q, W_q); dL/dW_gölge == dL/dW_q, dL/dx == dL/dx_q"
+2026-11-25T23:29:17,mixed,-,int8_lm_head_tied_rejected,True,1,tie_word_embeddings=True: lm_head = embedding (export zaten int8) -> ValueError
+2026-11-25T23:29:17,mixed,-,tiny_layout_and_reload,0.000e+00,1,"katman 0,2 int8, 1 grup ternary, lm_head int8 (act none); check_ternary_weights True (22); kaydet+load_qat_if_any max|Δlogit|"
+2026-11-25T23:29:17,mixed,-,export_ternary_mixed_exact,22 lineer,1,"<ad>.t * <ad>.s == best/ ağırlığı (grup ölçeği (out, ng), int8 satır ölçeği), .fmt doğru"
+2026-11-25T23:29:19,mixed,A,real_model_group128_int8_first_last,"140/140 gradyanlı, 14 int8",1,"checkpoints/distill/A2_v8k_L20/best: logit şekli (1, 11, 8192), loss 11.181, check_ternary_weights True"
+2026-11-26T03:56:12,values,A,weights_ternary_row,210/210 katman,1,"Wq/s ∈ {-1,0,1}; sıfır oranı 0.3180; 106168320 ağırlık"
+2026-11-26T03:56:12,values,A,scale_is_absmean_row,True,1,s == mean(|W|) (satır başı)
+2026-11-26T03:56:13,values,A,check_ternary_weights_row,210 katman,1,
+2026-11-26T03:56:13,values,A,act_int8_per_token,210 girdi,1,"q tamsayı ∈[-128,127], her token max|q|=127: True, yeniden kuantize sabit: True"
+2026-11-26T03:56:17,values,A,weights_ternary_tensor,210/210 katman,1,"Wq/s ∈ {-1,0,1}; sıfır oranı 0.3275; 106168320 ağırlık"
+2026-11-26T03:56:17,values,A,scale_is_absmean_tensor,True,1,s == mean(|W|) (matris başı)
+2026-11-26T03:56:18,values,A,check_ternary_weights_tensor,210 katman,1,
+2026-11-26T03:56:19,ste,-,ste_grad_equals_grad_wrt_quantized,dW 0.0e+00 dx 0.0e+00,1,dL/dW_gölge == dL/dW_q ve dL/dx == dL/dx_q (straight-through)
+2026-11-26T03:56:19,ste,-,without_ste_grad_nonzero_frac,0.000,1,karşı örnek: STE'siz W->round->W_q (ölçek sabit) yolunda gradyan tamamen 0 (round türevi 0) -> öğrenemez
+2026-11-26T03:56:26,ste,A,shadow_weights_receive_grad,140/140 katman,1,sıfır olmayan gradyanlı gölge ağırlık oranı 0.9991
+2026-11-26T03:57:00,ste,A,loss_decreases,24.7948 -> 13.1548,1,"12 adım, batch 8, lr 0.0005, ilk/son 3 adım ortalaması; tüm: [27.061, 25.452, 21.872, 24.385, 21.067, 18.218, 16.473, 14.204, 13.655, 13.096, 13.549, 12.82]"
+2026-11-26T03:57:24,evalcons,A,logits_best_reload_vs_train_forward,0.000e+00,1,"fp32 CPU, 16 val örneği, max|Δlogit| (eval yükleyicisi vs eğitimdeki kuantize forward)"
+2026-11-26T03:57:30,evalcons,A,greedy_outputs_equal,16/16,1,
+2026-11-26T03:57:31,evalcons,A,shadow_fp_vs_quantized_logit_diff,5.863e+01,1,bilgi: gölge fp ağırlıklarla ölçülseydi ne kadar farklı olurdu
+2026-11-26T03:57:32,evalcons,A,naive_load_without_hook_diff,2.611e+00,1,bilgi: load_qat_if_any çağrılmazsa (int8 aktivasyon yok) fark; eval scriptleri bu yüzden hook çağırır
+2026-11-26T03:57:35,evalcons,A,export_int8_times_scale_exact,140 lineer,1,"t∈{-1,0,1} int8, t*s == best/ ağırlığı == eğitimdeki W_q (bit-bit); sıfır oranı 0.3180"
+2026-11-26T03:57:41,evalcons,A,ptq_dir_reload_vs_inmemory,0.000e+00,1,
+2026-11-26T03:57:41,mixed,-,group_scale_is_group_absmean,"(24, 3)",1,"G=32, in=80 (son grup 16): s[i,g] == mean|W[i,g]|, grup içinde sabit, T∈{-1,0,1}, (out, ng)=(24,3)"
+2026-11-26T03:57:41,mixed,-,int8_weight_per_row_absmax,True,1,"Q∈[-127,127] tamsayı, s=max|W_i|/127, max|Q_i|=127"
+2026-11-26T03:57:41,mixed,-,forward_shape_and_ste_group,dW 0.0e+00 dx 0.0e+00,1,"çıkış (2,5,24); forward == F.linear(X_q, W_q); dL/dW_gölge == dL/dW_q, dL/dx == dL/dx_q"
+2026-11-26T03:57:41,mixed,-,forward_shape_and_ste_int8,dW 0.0e+00 dx 0.0e+00,1,"çıkış (2,5,24); forward == F.linear(X_q, W_q); dL/dW_gölge == dL/dW_q, dL/dx == dL/dx_q"
+2026-11-26T03:57:41,mixed,-,int8_lm_head_tied_rejected,True,1,tie_word_embeddings=True: lm_head = embedding (export zaten int8) -> ValueError
+2026-11-26T03:57:41,mixed,-,group_scale_fp16,ok=True rejected=2/2,1,s == fp16(s_fp32) ve fp16-tam; T = round(W/s16); qat_config scale_fp16; row+fp16 / row+group -> ValueError
+2026-11-26T03:57:41,mixed,-,resume_quant_args_check,5/5,1,"aynı/normalize liste/eksik anahtar geçer; farklı grup, int8 katman, fp16 -> SystemExit"
+2026-11-26T03:57:41,mixed,-,tiny_layout_and_reload,0.000e+00,1,"katman 0,2 int8, 1 grup ternary, lm_head int8 (act none); check_ternary_weights True (22); kaydet+load_qat_if_any max|Δlogit|"
+2026-11-26T03:57:41,mixed,-,export_ternary_mixed_exact,22 lineer,1,"<ad>.t * <ad>.s == best/ ağırlığı (grup ölçeği (out, ng), int8 satır ölçeği), .fmt doğru"
+2026-11-26T03:57:42,mixed,A,real_model_group128_int8_first_last,"140/140 gradyanlı, 14 int8",1,"checkpoints/distill/A2_v8k_L20/best: logit şekli (1, 11, 8192), loss 11.181, check_ternary_weights True"
+2026-11-26T03:59:49,resume_default,A/cpu,killed,rc=1,1,step 8'te taskkill /F; kalan durumlar ['step_0000004.pt']
+2026-11-26T04:01:14,resume_default,A/cpu,resume_rc,0,1,"RESUME step_0000004.pt: adım 4, en iyi None, bad_evals 0, veri {""epoch"": 1, ""pos"": 32}, CSV'den 4 satır silindi"
+2026-11-26T04:01:15,resume_default,A/cpu,final_step,16 vs 16,1,
+2026-11-26T04:01:15,resume_default,A/cpu,max_abs_weight_diff,0.000e+00,1,0 = bit-bit aynı
+2026-11-26T04:01:15,resume_default,A/cpu,max_abs_adam_state_diff,0.000e+00,1,
+2026-11-26T04:01:15,resume_default,A/cpu,data_state_equal,True,1,"{""epoch"": 1, ""pos"": 128}"
+2026-11-26T04:01:15,resume_default,A/cpu,last_loss,10.853314 vs 10.853314,1,kl 4.121718/4.121718 ce 5.219754/5.219754
+2026-11-26T04:01:15,resume_default,A/cpu,csv_rows_no_duplicates,18 rows (ref 18),1,
+2026-11-26T04:01:15,resume_default,A/cpu,eval_rows_equal,True,1,"[('8', '8.37870', '0.0000', ''), ('16', '5.15045', '0.0000', '')]"
+2026-11-26T04:01:15,resume_default,A/cpu,best_has_qat_config,True,1,C:\dl_proje\checkpoints\_test_qat\default\A_cpu_ref\best
+2026-11-26T04:11:40,values,A,weights_ternary_row,210/210 katman,1,"Wq/s ∈ {-1,0,1}; sıfır oranı 0.3180; 106168320 ağırlık"
+2026-11-26T04:11:40,values,A,scale_is_absmean_row,True,1,s == mean(|W|) (satır başı)
+2026-11-26T04:11:41,values,A,check_ternary_weights_row,210 katman,1,
+2026-11-26T04:11:41,values,A,act_int8_per_token,210 girdi,1,"q tamsayı ∈[-128,127], her token max|q|=127: True, yeniden kuantize sabit: True"
+2026-11-26T04:11:44,values,A,weights_ternary_tensor,210/210 katman,1,"Wq/s ∈ {-1,0,1}; sıfır oranı 0.3275; 106168320 ağırlık"
+2026-11-26T04:11:44,values,A,scale_is_absmean_tensor,True,1,s == mean(|W|) (matris başı)
+2026-11-26T04:11:44,values,A,check_ternary_weights_tensor,210 katman,1,
+2026-11-26T04:11:45,ste,-,ste_grad_equals_grad_wrt_quantized,dW 0.0e+00 dx 0.0e+00,1,dL/dW_gölge == dL/dW_q ve dL/dx == dL/dx_q (straight-through)
+2026-11-26T04:11:45,ste,-,without_ste_grad_nonzero_frac,0.000,1,karşı örnek: STE'siz W->round->W_q (ölçek sabit) yolunda gradyan tamamen 0 (round türevi 0) -> öğrenemez
+2026-11-26T04:11:51,ste,A,shadow_weights_receive_grad,140/140 katman,1,sıfır olmayan gradyanlı gölge ağırlık oranı 0.9991
+2026-11-26T04:12:19,ste,A,loss_decreases,24.7948 -> 13.1548,1,"12 adım, batch 8, lr 0.0005, ilk/son 3 adım ortalaması; tüm: [27.061, 25.452, 21.872, 24.385, 21.067, 18.218, 16.473, 14.204, 13.655, 13.096, 13.549, 12.82]"
+2026-11-26T04:12:37,evalcons,A,logits_best_reload_vs_train_forward,0.000e+00,1,"fp32 CPU, 16 val örneği, max|Δlogit| (eval yükleyicisi vs eğitimdeki kuantize forward)"
+2026-11-26T04:12:42,evalcons,A,greedy_outputs_equal,16/16,1,
+2026-11-26T04:12:42,evalcons,A,shadow_fp_vs_quantized_logit_diff,5.863e+01,1,bilgi: gölge fp ağırlıklarla ölçülseydi ne kadar farklı olurdu
+2026-11-26T04:12:43,evalcons,A,naive_load_without_hook_diff,2.611e+00,1,bilgi: load_qat_if_any çağrılmazsa (int8 aktivasyon yok) fark; eval scriptleri bu yüzden hook çağırır
+2026-11-26T04:12:46,evalcons,A,export_int8_times_scale_exact,140 lineer,1,"t∈{-1,0,1} int8, t*s == best/ ağırlığı == eğitimdeki W_q (bit-bit); sıfır oranı 0.3180"
+2026-11-26T04:12:50,evalcons,A,ptq_dir_reload_vs_inmemory,0.000e+00,1,
+2026-11-26T04:12:50,mixed,-,group_scale_is_group_absmean,"(24, 3)",1,"G=32, in=80 (son grup 16): s[i,g] == mean|W[i,g]|, grup içinde sabit, T∈{-1,0,1}, (out, ng)=(24,3)"
+2026-11-26T04:12:50,mixed,-,int8_weight_per_row_absmax,True,1,"Q∈[-127,127] tamsayı, s=max|W_i|/127, max|Q_i|=127"
+2026-11-26T04:12:50,mixed,-,forward_shape_and_ste_group,dW 0.0e+00 dx 0.0e+00,1,"çıkış (2,5,24); forward == F.linear(X_q, W_q); dL/dW_gölge == dL/dW_q, dL/dx == dL/dx_q"
+2026-11-26T04:12:50,mixed,-,forward_shape_and_ste_int8,dW 0.0e+00 dx 0.0e+00,1,"çıkış (2,5,24); forward == F.linear(X_q, W_q); dL/dW_gölge == dL/dW_q, dL/dx == dL/dx_q"
+2026-11-26T04:12:50,mixed,-,int8_lm_head_tied_rejected,True,1,tie_word_embeddings=True: lm_head = embedding (export zaten int8) -> ValueError
+2026-11-26T04:12:50,mixed,-,group_scale_fp16,ok=True rejected=2/2,1,s == fp16(s_fp32) ve fp16-tam; T = round(W/s16); qat_config scale_fp16; row+fp16 / row+group -> ValueError
+2026-11-26T04:12:50,mixed,-,resume_quant_args_check,5/5,1,"aynı/normalize liste/eksik anahtar geçer; farklı grup, int8 katman, fp16 -> SystemExit"
+2026-11-26T04:12:50,mixed,-,tiny_layout_and_reload,0.000e+00,1,"katman 0,2 int8, 1 grup ternary, lm_head int8 (act none); check_ternary_weights True (22); kaydet+load_qat_if_any max|Δlogit|"
+2026-11-26T04:12:50,mixed,-,export_ternary_mixed_exact,22 lineer,1,"<ad>.t * <ad>.s == best/ ağırlığı (grup ölçeği (out, ng), int8 satır ölçeği), .fmt doğru"
+2026-11-26T04:12:51,mixed,A,real_model_group128_int8_first_last,"140/140 gradyanlı, 14 int8",1,"checkpoints/distill/A2_v8k_L20/best: logit şekli (1, 11, 8192), loss 11.181, check_ternary_weights True"
+2026-11-26T04:14:22,resume_default,A/cpu,killed,rc=1,1,step 8'te taskkill /F; kalan durumlar ['step_0000004.pt']
+2026-11-26T04:15:18,resume_default,A/cpu,resume_rc,0,1,"RESUME step_0000004.pt: adım 4, en iyi None, bad_evals 0, veri {""epoch"": 1, ""pos"": 32}, CSV'den 4 satır silindi"
+2026-11-26T04:15:19,resume_default,A/cpu,final_step,16 vs 16,1,
+2026-11-26T04:15:19,resume_default,A/cpu,max_abs_weight_diff,0.000e+00,1,0 = bit-bit aynı
+2026-11-26T04:15:19,resume_default,A/cpu,max_abs_adam_state_diff,0.000e+00,1,
+2026-11-26T04:15:19,resume_default,A/cpu,data_state_equal,True,1,"{""epoch"": 1, ""pos"": 128}"
+2026-11-26T04:15:19,resume_default,A/cpu,last_loss,10.853314 vs 10.853314,1,kl 4.121718/4.121718 ce 5.219754/5.219754
+2026-11-26T04:15:19,resume_default,A/cpu,csv_rows_no_duplicates,18 rows (ref 18),1,
+2026-11-26T04:15:19,resume_default,A/cpu,eval_rows_equal,True,1,"[('8', '8.37870', '0.0000', ''), ('16', '5.15045', '0.0000', '')]"
+2026-11-26T04:15:19,resume_default,A/cpu,best_has_qat_config,True,1,C:\dl_proje\checkpoints\_test_qat\default\A_cpu_ref\best

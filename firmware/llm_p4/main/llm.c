@@ -223,8 +223,8 @@ int build_transformer_ex(Transformer *t, const void *data, size_t size, const Lo
         memcpy(&mg, hdr, 4);
         memcpy(&ver, hdr + 4, 4);
         if (mg == 0xffffffffu) { fprintf(stderr, "model alani bos (0xFF): model yuklenmemis\n"); return -7; }
-        if (mg != 0x616b3432u || ver != 3) {
-            fprintf(stderr, "okuyucu modu yalnizca v3 ternary destekler (magic %08x, surum %d)\n", (unsigned)mg, ver);
+        if (mg != 0x616b3432u || (ver != 3 && ver != 4)) {
+            fprintf(stderr, "okuyucu modu yalnizca v3/v4 ternary destekler (magic %08x, surum %d)\n", (unsigned)mg, ver);
             return -6;
         }
         return build_ternary(t, hdr, size, o);
@@ -234,8 +234,8 @@ int build_transformer_ex(Transformer *t, const void *data, size_t size, const Lo
     if (magic == 0x616b3432u) { // "ak42": export_llama2c.py --version 1/2/3 basligi
         int version;
         memcpy(&version, (const char *)data + 4, 4);
-        if (version == 3 && size >= 256) return build_ternary(t, data, size, o);
-        fprintf(stderr, "desteklenmeyen model surumu %d (firmware: v0 fp32, v3 ternary)\n", version);
+        if ((version == 3 || version == 4) && size >= 256) return build_ternary(t, data, size, o);
+        fprintf(stderr, "desteklenmeyen model surumu %d (firmware: v0 fp32, v3/v4 ternary)\n", version);
         return -6;
     }
     if (magic == 0xffffffffu) { fprintf(stderr, "model alani bos (0xFF): model yuklenmemis\n"); return -7; }
@@ -248,7 +248,14 @@ int build_transformer_from_buffer(Transformer *t, const void *data, size_t size,
 }
 
 const char *llm_format_name(const Transformer *t) {
-    return t->format == LLM_FMT_TERNARY ? "v3 ternary (2 bit/trit, int8 emb)" : "v0 fp32";
+    if (t->format != LLM_FMT_TERNARY) return "v0 fp32";
+    if (t->version == 4) {
+        if (t->group_size && t->n_int8) return "v4 ternary (grup olcegi + int8 katmanlar, int8 emb)";
+        if (t->group_size) return t->scale_fp16 ? "v4 ternary (fp16 grup olcegi, int8 emb)"
+                                                : "v4 ternary (grup olcegi, int8 emb)";
+        return t->n_int8 ? "v4 ternary (+ int8 katmanlar, int8 emb)" : "v4 ternary (2 bit/trit, int8 emb)";
+    }
+    return "v3 ternary (2 bit/trit, int8 emb)";
 }
 
 const char *llm_ternary_kernel_name(void) { return LLM_TERNARY_KERNEL ? "tmac" : "lut4"; }
@@ -444,6 +451,10 @@ static float *forward_fp32(Transformer *transformer, int token, int pos) {
 // hizlandirabiliriz (TMAC tablosu, dongu acma, ileride 2 cekirdege bolme), sonuc runt.c
 // ile bit-bit ayni kalir. Kayan noktali kisimlar (rmsnorm, RoPE, attention, softmax,
 // SwiGLU, siniflandirici) runt.c ile AYNI islem sirasindadir.
+// v4 (export_llama2c.py TERNARY_V4_FORMAT) iki secenek ekler, v3 yolu degismez:
+//   grup olcegi : y_i = x_s * (sum_g (float)acc_{i,g} * w_s[i][g]), g = 0..ng-1 SIRAYLA (fp32)
+//                 (fp16 saklanmis olcek kullanimda half_to_float ile TAM fp32'ye cevrilir)
+//   int8 katman : y_i = (float)(sum_j X_q[j] * Q[i][j]) * (x_s * w_s[i])   (katman basi bicim)
 
 // LUT4 cekirdegi icin: TRIT_LUT[b][k] = ((b >> 2k) & 3) - 1  (256 x 4 int8 = 1 KiB)
 static int8_t TRIT_LUT[256][4];
@@ -485,12 +496,43 @@ static int malloc_run_state_ternary(RunState *s, const Config *p) {
     return 0;
 }
 
+// katman l'nin bicimi (0 ternary, 1 int8). Tablo yalnizca v4'te (n_layers <= LLM_V4_MAX_LAYERS);
+// v3'te ve tablo disinda hep 0 -> v3 dosyalari her katman sayisinda eskisi gibi okunur.
+static inline int layer_format(const Transformer *t, int l) {
+    return (t->version == 4 && l < LLM_V4_MAX_LAYERS) ? t->layer_fmt[l] : 0;
+}
+
+// IEEE binary16 -> binary32, TAM (yuvarlama yok); runt.c half_to_float ile AYNI kod.
+static float half_to_float(uint16_t h) {
+    uint32_t sign = (uint32_t)(h & 0x8000u) << 16, e = (h >> 10) & 0x1fu, m = h & 0x3ffu, f;
+    if (e == 0) {
+        if (m == 0) f = sign;                         // +-0
+        else {                                        // alt-normal: m * 2^-24 -> normalize et
+            e = 113;                                  // 127 - 15 + 1
+            while (!(m & 0x400u)) { m <<= 1; e--; }
+            f = sign | (e << 23) | ((m & 0x3ffu) << 13);
+        }
+    } else if (e == 31) f = sign | 0x7f800000u | (m << 13); // inf / nan
+    else f = sign | ((e + 112) << 23) | (m << 13);         // normal
+    float r;
+    memcpy(&r, &f, 4);
+    return r;
+}
+
+// grup olcegi w_s[i][g]: fp16 saklanmissa kullanimda TAM cevrilir (ayni fp32 deger)
+static inline float grp_scale(const TernaryTensor *w, size_t k) {
+    return w->sh ? half_to_float(w->sh[k]) : w->s[k];
+}
+
 static int build_ternary(Transformer *t, const unsigned char *h, size_t size, const LoadOpts *o) {
     Config *p = &t->config;
     memcpy(p, h + 8, sizeof(Config));
-    int shared = h[36], wfmt = h[37], efmt = h[40];
-    uint32_t layer_bytes;
+    int shared = h[36], wfmt = h[37], efmt = h[40], scale_mode = h[39];
+    int version;
+    memcpy(&version, h + 4, 4);
+    uint32_t layer_bytes, gs = 0, i8_bytes = 0;
     t->format = LLM_FMT_TERNARY;
+    t->version = version;
     t->act_quant = h[38];
     t->shared_cls = shared;
     memcpy(&t->act_eps, h + 44, 4);
@@ -513,16 +555,43 @@ static int build_ternary(Transformer *t, const unsigned char *h, size_t size, co
     }
     int head_size = p->dim / p->n_heads, kv_dim = p->n_kv_heads * head_size;
     int L = p->n_layers;
+    memset(t->layer_fmt, 0, sizeof(t->layer_fmt));
+    if (version == 4) {
+        // v4: 52 grup boyu, 56 int8 katman bayti, 128.. katman bicim tablosu (TERNARY_V4_FORMAT)
+        memcpy(&gs, h + 52, 4);
+        memcpy(&i8_bytes, h + 56, 4);
+        if (L > LLM_V4_MAX_LAYERS || (gs && (gs % 16 || gs > 65536)) || (scale_mode == 2) != (gs != 0)) {
+            fprintf(stderr, "gecersiz v4 basligi (katman %d, grup %u, olcek %d)\n", L, (unsigned)gs, scale_mode);
+            return -3;
+        }
+        memcpy(t->layer_fmt, h + 128, (size_t)L);
+        for (int l = 0; l < L; l++)
+            if (t->layer_fmt[l] > 1) { fprintf(stderr, "v4: gecersiz katman bicimi %d\n", t->layer_fmt[l]); return -3; }
+        t->scale_fp16 = h[41];
+        if (t->scale_fp16 > 1 || (t->scale_fp16 && !gs)) { fprintf(stderr, "v4: gecersiz scale_dtype\n"); return -3; }
+    } else {
+        t->scale_fp16 = 0;
+    }
+    t->group_size = (int)gs;
     /* (out, in) sekilleri: dosyadaki sira wq wk wv wo w1 w2 w3 */
     int shp[7][2] = {{p->dim, p->dim}, {kv_dim, p->dim}, {kv_dim, p->dim}, {p->dim, p->dim},
                      {p->hidden_dim, p->dim}, {p->dim, p->hidden_dim}, {p->hidden_dim, p->dim}};
     // Tum boyut/ofset hesaplari uint64_t: 32-bit size_t'de tasma olmasin; sonra size ile sinanir.
-    uint64_t lb64 = 0;
-    for (int m = 0; m < 7; m++) lb64 += (uint64_t)shp[m][0] * 4 + (uint64_t)shp[m][0] * (uint64_t)(shp[m][1] / 4);
-    if (lb64 != layer_bytes) {
+    uint64_t lb64 = 0, i8b64 = 0;
+    for (int m = 0; m < 7; m++) {
+        uint64_t ng = gs ? ((uint64_t)shp[m][1] + gs - 1) / gs : 1;
+        uint64_t sb = t->scale_fp16 ? ((uint64_t)shp[m][0] * 2 * ng + 3) / 4 * 4 : (uint64_t)shp[m][0] * 4 * ng;
+        lb64 += sb + (uint64_t)shp[m][0] * (uint64_t)(shp[m][1] / 4);
+        i8b64 += (uint64_t)shp[m][0] * 4 + (uint64_t)shp[m][0] * (uint64_t)shp[m][1];
+    }
+    if (lb64 != layer_bytes || (version == 4 && i8b64 != i8_bytes)) {
         fprintf(stderr, "layer_bytes uyusmuyor (%u != %llu)\n", (unsigned)layer_bytes, (unsigned long long)lb64);
         return -3;
     }
+    t->n_int8 = 0;
+    for (int l = 0; l < L; l++) t->n_int8 += layer_format(t, l);
+    // katman l'nin dosyadaki boyutu (v3: hep lb64)
+#define LBYTES(l_) (layer_format(t, l_) ? i8b64 : lb64)
 
     // dosya ofsetleri (TERNARY_FORMAT)
     uint64_t off = 256;
@@ -531,7 +600,8 @@ static int build_ternary(Transformer *t, const unsigned char *h, size_t size, co
     uint64_t off_fin = off;  off += (uint64_t)p->dim * 4;
     uint64_t off_eq = off;   off += (uint64_t)p->vocab_size * p->dim;
     uint64_t off_es = off;   off += (uint64_t)p->vocab_size * 4;
-    uint64_t off_layers = off; off += (uint64_t)L * lb64;
+    uint64_t off_layers = off;
+    for (int l = 0; l < L; l++) off += LBYTES(l);
     uint64_t off_cq = 0, off_cs = 0;
     if (!shared) { off_cq = off; off += (uint64_t)p->vocab_size * p->dim; off_cs = off; off += (uint64_t)p->vocab_size * 4; }
     if (off > (uint64_t)size) {
@@ -558,11 +628,15 @@ static int build_ternary(Transformer *t, const unsigned char *h, size_t size, co
     }
     size_t n_copy = 0;
     if (limit >= need) n_copy = need;
-    else
-        for (int k = L; k >= 0; k--) {
-            size_t b = off_layers + (size_t)k * lb;
-            if (b <= limit) { n_copy = b; break; }
+    else {
+        // katman sinirlari: b_k = off_layers + sum_{l<k} LBYTES(l); en buyuk b_k <= limit
+        uint64_t b = off_layers;
+        for (int k = 0; k <= L; k++) {
+            if (b > limit) break;
+            n_copy = (size_t)b;
+            if (k < L) b += LBYTES(k);
         }
+    }
     if (o->read && n_copy != need) {
         fprintf(stderr, "model PSRAM'e tam sigmiyor (%u / %u bayt yer): okuyucu modunda kismi kopya yok "
                 "(kalan katmanlar flash mmap ister; 16 MB ustu eslenemez). seq_len ya da rezervi kucultun\n",
@@ -599,23 +673,36 @@ static int build_ternary(Transformer *t, const unsigned char *h, size_t size, co
     if (shared) w->cls = w->emb;
     else { w->cls.q = (const int8_t *)AT(off_cq); w->cls.s = (const float *)AT(off_cs); }
 
-    t->tt_all = malloc(7 * (size_t)L * sizeof(TernaryTensor));
+    t->tt_all = calloc(7 * (size_t)L, sizeof(TernaryTensor)); // q = NULL, gs = 0 (v3)
     if (!t->tt_all) { free_transformer(t); return -5; }
     TernaryTensor **mats[7] = {&w->wq, &w->wk, &w->wv, &w->wo, &w->w1, &w->w2, &w->w3};
     for (int m = 0; m < 7; m++) *mats[m] = t->tt_all + (size_t)m * L;
     long n_bad = 0;
+    size_t lo = off_layers;
     for (int l = 0; l < L; l++) {
-        size_t lo = off_layers + (size_t)l * lb;
         for (int m = 0; m < 7; m++) {
             TernaryTensor *tt = *mats[m] + l;
+            if (layer_format(t, l)) { // v4 int8 katman: s[out] fp32, q[out][in] int8
+                tt->s = (const float *)AT(lo); lo += (size_t)shp[m][0] * 4;
+                tt->q = (const int8_t *)AT(lo); lo += (size_t)shp[m][0] * shp[m][1];
+                continue;
+            }
             size_t nb = (size_t)shp[m][0] * (shp[m][1] / 4);
-            tt->s = (const float *)AT(lo); lo += (size_t)shp[m][0] * 4;
+            size_t ng = gs ? ((size_t)shp[m][1] + gs - 1) / gs : 1;
+            tt->gs = (int)gs;
+            if (t->scale_fp16) { // v4 fp16 grup olcekleri, blok 4 bayta dolgulu
+                tt->sh = (const uint16_t *)AT(lo);
+                lo += ((size_t)shp[m][0] * 2 * ng + 3) & ~(size_t)3;
+            } else {
+                tt->s = (const float *)AT(lo); lo += (size_t)shp[m][0] * 4 * ng;
+            }
             tt->p = (const uint8_t *)AT(lo); lo += nb;
             // gecersiz kod (11b): bir 2-bit alanin iki biti de 1 mi?
             for (size_t i = 0; i < nb; i++) n_bad += ((tt->p[i] & (tt->p[i] >> 1)) & 0x55) != 0;
         }
     }
 #undef AT
+#undef LBYTES
     if (n_bad) { fprintf(stderr, "%ld baytta gecersiz trit kodu (11b)\n", n_bad); free_transformer(t); return -8; }
     init_trit_lut();
     // RoPE frekanslari bir kez (HF: inv_freq = 1 / theta^(2j/head_size), fp32)
@@ -863,6 +950,35 @@ static void matmul_ternary(float *xout, const int16_t *tbl, float xs, const Tern
         xout[i] = (float)(a0 + a1 + a2 + a3) * (xs * w->s[i]);
     }
 }
+
+// v4 grup olcegi (TMAC): satir i, grup g = sutunlar [g*gs, min((g+1)*gs, n)) = baytlar [g*gs/4, ..)
+//   acc_g = sum tbl[..] (int32, TAM; grup ici sira serbest)
+//   sum = 0; g = 0..ng-1 SIRAYLA: sum += (float)acc_g * w_s[i][g];   y_i = sum * x_s
+// Bu fp32 sira runt.c matmul_ternary_grp ile AYNI (bit-bit). gs % 16 == 0 -> grup 4 baytin kati.
+static void matmul_ternary_grp(float *xout, const int16_t *tbl, float xs, const TernaryTensor *w, int n, int i0,
+                               int i1) {
+    int nb = n / 4, gb = w->gs / 4, ng = (n + w->gs - 1) / w->gs;
+    for (int i = i0; i < i1; i++) {
+        const uint8_t *row = w->p + (size_t)i * nb;
+        size_t k0 = (size_t)i * ng;
+        float sum = 0.0f;
+        for (int g = 0; g < ng; g++) {
+            int b0 = g * gb, b1 = b0 + gb < nb ? b0 + gb : nb;
+            const int16_t *tb = tbl + (size_t)b0 * 256;
+            int32_t a0 = 0, a1 = 0, a2 = 0, a3 = 0;
+            for (int b = b0; b < b1; b += 4, tb += 1024) {
+                uint32_t wv;
+                memcpy(&wv, row + b, 4);
+                a0 += tb[wv & 0xff];
+                a1 += tb[256 + ((wv >> 8) & 0xff)];
+                a2 += tb[512 + ((wv >> 16) & 0xff)];
+                a3 += tb[768 + (wv >> 24)];
+            }
+            sum += (float)(a0 + a1 + a2 + a3) * grp_scale(w, k0 + g);
+        }
+        xout[i] = sum * xs;
+    }
+}
 #else
 // LUT4: bayt -> 4 trit (TRIT_LUT), 4 carp-topla (runt.c RUNT_MATMUL=0)
 static void matmul_ternary(float *xout, const int8_t *xq, float xs, const TernaryTensor *w, int n, int i0,
@@ -877,6 +993,28 @@ static void matmul_ternary(float *xout, const int8_t *xq, float xs, const Ternar
             acc += (int32_t)x[0] * tr[0] + (int32_t)x[1] * tr[1] + (int32_t)x[2] * tr[2] + (int32_t)x[3] * tr[3];
         }
         xout[i] = (float)acc * (xs * w->s[i]);
+    }
+}
+
+// v4 grup olcegi (LUT4): runt.c matmul_ternary_grp ile ayni (bit-bit)
+static void matmul_ternary_grp(float *xout, const int8_t *xq, float xs, const TernaryTensor *w, int n, int i0,
+                               int i1) {
+    int nb = n / 4, gb = w->gs / 4, ng = (n + w->gs - 1) / w->gs;
+    for (int i = i0; i < i1; i++) {
+        const uint8_t *row = w->p + (size_t)i * nb;
+        size_t k0 = (size_t)i * ng;
+        float sum = 0.0f;
+        for (int g = 0; g < ng; g++) {
+            int b0 = g * gb, b1 = b0 + gb < nb ? b0 + gb : nb;
+            int32_t acc = 0;
+            for (int b = b0; b < b1; b++) {
+                const int8_t *tr = TRIT_LUT[row[b]];
+                const int8_t *x = xq + 4 * b;
+                acc += (int32_t)x[0] * tr[0] + (int32_t)x[1] * tr[1] + (int32_t)x[2] * tr[2] + (int32_t)x[3] * tr[3];
+            }
+            sum += (float)acc * grp_scale(w, k0 + g);
+        }
+        xout[i] = sum * xs;
     }
 }
 #endif
@@ -896,18 +1034,69 @@ static void matmul_ternary_f32(float *xout, const float *x, const TernaryTensor 
     }
 }
 
+// v4 grup olcegi, fp32 aktivasyon (runt.c matmul_ternary_grp_f32 ile ayni sira)
+static void matmul_ternary_grp_f32(float *xout, const float *x, const TernaryTensor *w, int n, int i0, int i1) {
+    int nb = n / 4, gb = w->gs / 4, ng = (n + w->gs - 1) / w->gs;
+    for (int i = i0; i < i1; i++) {
+        const uint8_t *row = w->p + (size_t)i * nb;
+        size_t k0 = (size_t)i * ng;
+        float sum = 0.0f;
+        for (int g = 0; g < ng; g++) {
+            int b0 = g * gb, b1 = b0 + gb < nb ? b0 + gb : nb;
+            float acc = 0.0f;
+            for (int b = b0; b < b1; b++) {
+                const int8_t *tr = TRIT_LUT[row[b]];
+                for (int k = 0; k < 4; k++) acc += tr[k] * x[4 * b + k];
+            }
+            sum += acc * grp_scale(w, k0 + g);
+        }
+        xout[i] = sum;
+    }
+}
+
+// v4 int8 katman (karisik hassasiyet): y_i = (float)(sum_j X_q[j] * Q[i][j]) * (x_s * w_s[i])
+// Tamsayi toplam -> sira serbest (4 toplayici); runt.c matmul_int8 ile bit-bit ayni.
+static void matmul_int8(float *xout, const int8_t *xq, float xs, const TernaryTensor *w, int n, int i0, int i1) {
+    for (int i = i0; i < i1; i++) {
+        const int8_t *q = w->q + (size_t)i * n;
+        int32_t a0 = 0, a1 = 0, a2 = 0, a3 = 0;
+        for (int j = 0; j < n; j += 4) { // n % 16 == 0
+            a0 += (int32_t)xq[j] * q[j];
+            a1 += (int32_t)xq[j + 1] * q[j + 1];
+            a2 += (int32_t)xq[j + 2] * q[j + 2];
+            a3 += (int32_t)xq[j + 3] * q[j + 3];
+        }
+        xout[i] = (float)(a0 + a1 + a2 + a3) * (xs * w->s[i]);
+    }
+}
+
+// v4 int8 katman, fp32 aktivasyon: acc = sum_j x[j] * Q[i][j] (fp32, j sirayla); y_i = acc * w_s[i]
+static void matmul_int8_f32(float *xout, const float *x, const TernaryTensor *w, int n, int i0, int i1) {
+    for (int i = i0; i < i1; i++) {
+        const int8_t *q = w->q + (size_t)i * n;
+        float acc = 0.0f;
+        for (int j = 0; j < n; j++) acc += x[j] * (float)q[j];
+        xout[i] = acc * w->s[i];
+    }
+}
+
 // BitLinear girdisi: x bir kez int8'e cevrilir (+ TMAC tablosu kurulur); ayni girdiyi
 // paylasan matrisler (q,k,v ve w1,w3) icin tekrar edilmez. quantize_act (max|x| indirgemesi)
 // tek cekirdekte kalir; TMAC tablosu gruplara bolunerek 2 cekirdekte kurulur.
 typedef struct { const float *x; float xs; } ActIn;
 
-static ActIn act_in(Transformer *t, const float *x, int n) {
+// tmac = 0: girdiyi yalnizca int8 matrisler (v4 int8 katman) kullanir, TMAC tablosu kurulmaz.
+static ActIn act_in_ex(Transformer *t, const float *x, int n, int tmac) {
     ActIn a = {x, 0.0f};
     if (t->act_quant) {
         a.xs = quantize_act(t->state.xq, x, n, t->act_eps);
 #if LLM_TERNARY_KERNEL == 1
-        TmacJob j = {t->state.tmac, t->state.xq};
-        par_for(tmac_job, &j, n / 4, 8); // 8 grup = 4 KiB tablo
+        if (tmac) {
+            TmacJob j = {t->state.tmac, t->state.xq};
+            par_for(tmac_job, &j, n / 4, 8); // 8 grup = 4 KiB tablo
+        }
+#else
+        (void)tmac;
 #endif
     }
     return a;
@@ -929,12 +1118,19 @@ static void mv_job(void *c, int r0, int r1) {
         if (i0 < 0) i0 = 0;
         if (i1 > m->d) i1 = m->d;
         if (i0 < i1) {
-            if (t->act_quant) {
+            if (m->w->q) { // v4 int8 katman
+                if (t->act_quant) matmul_int8(m->out, t->state.xq, j->a.xs, m->w, j->n, i0, i1);
+                else matmul_int8_f32(m->out, j->a.x, m->w, j->n, i0, i1);
+            } else if (t->act_quant) {
 #if LLM_TERNARY_KERNEL == 1
-                matmul_ternary(m->out, t->state.tmac, j->a.xs, m->w, j->n, i0, i1);
+                if (m->w->gs) matmul_ternary_grp(m->out, t->state.tmac, j->a.xs, m->w, j->n, i0, i1);
+                else matmul_ternary(m->out, t->state.tmac, j->a.xs, m->w, j->n, i0, i1);
 #else
-                matmul_ternary(m->out, t->state.xq, j->a.xs, m->w, j->n, i0, i1);
+                if (m->w->gs) matmul_ternary_grp(m->out, t->state.xq, j->a.xs, m->w, j->n, i0, i1);
+                else matmul_ternary(m->out, t->state.xq, j->a.xs, m->w, j->n, i0, i1);
 #endif
+            } else if (m->w->gs) {
+                matmul_ternary_grp_f32(m->out, j->a.x, m->w, j->n, i0, i1);
             } else {
                 matmul_ternary_f32(m->out, j->a.x, m->w, j->n, i0, i1);
             }
@@ -1021,8 +1217,9 @@ static float *forward_ternary(Transformer *t, int token, int pos) {
     }
 
     for (int l = 0; l < p->n_layers; l++) {
+        int tm = !layer_format(t, l); // v4 int8 katmanda TMAC tablosu gereksiz
         rmsnorm_eps(s->xb, x, w->rms_att_weight + (size_t)l * dim, dim, eps);
-        ActIn a = act_in(t, s->xb, dim);
+        ActIn a = act_in_ex(t, s->xb, dim, tm);
         MvOut qkv[3] = {{s->q, w->wq + l, dim}, {s->kbuf, w->wk + l, kv_dim}, {s->vbuf, w->wv + l, kv_dim}};
         bitlinear_n(t, a, dim, 3, qkv);
 
@@ -1047,11 +1244,11 @@ static float *forward_ternary(Transformer *t, int token, int pos) {
         if (pos >= LLM_PAR_ATT_MIN_POS) par_for(att_job, &aj, p->n_heads, 1);
         else att_job(&aj, 0, p->n_heads);
 
-        bitlinear(t, s->xb2, act_in(t, s->xb, dim), w->wo + l, dim, dim);
+        bitlinear(t, s->xb2, act_in_ex(t, s->xb, dim, tm), w->wo + l, dim, dim);
         for (int i = 0; i < dim; i++) x[i] += s->xb2[i];
 
         rmsnorm_eps(s->xb, x, w->rms_ffn_weight + (size_t)l * dim, dim, eps);
-        a = act_in(t, s->xb, dim);
+        a = act_in_ex(t, s->xb, dim, tm);
         MvOut ffn[2] = {{s->hb, w->w1 + l, hidden_dim}, {s->hb2, w->w3 + l, hidden_dim}};
         bitlinear_n(t, a, dim, 2, ffn);
         for (int i = 0; i < hidden_dim; i++) {
@@ -1059,7 +1256,7 @@ static float *forward_ternary(Transformer *t, int token, int pos) {
             val *= (1.0f / (1.0f + expf(-val)));
             s->hb[i] = val * s->hb2[i];
         }
-        bitlinear(t, s->xb, act_in(t, s->hb, hidden_dim), w->w2 + l, hidden_dim, dim);
+        bitlinear(t, s->xb, act_in_ex(t, s->hb, hidden_dim, tm), w->w2 + l, hidden_dim, dim);
         for (int i = 0; i < dim; i++) x[i] += s->xb[i];
     }
 

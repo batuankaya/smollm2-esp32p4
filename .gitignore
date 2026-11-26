@@ -37,3 +37,4 @@ results/_tmp/
 
 # Kuyruk kilit dosyaları
 train/queues/*.lock
+colab_upload/

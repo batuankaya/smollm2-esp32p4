@@ -1,0 +1,23 @@
+{
+  "_comment": "Hat A v4 ternary QAT (satır başı absmean ölçek + token başı int8 aktivasyon, STE; v2 qat_lineA ile aynı ayar), öğrenci = v4 distill best, öğretmen smol360_v4, seçim dev_v3 EM. ŞABLON: train/pipeline_v4.py doldurur. Her aday distill adayının EVAL_DONE.json'unu bekler.",
+  "defaults": {
+    "teacher_A": "${V4_OUT}/sft/smol360_v4",
+    "args": {"student_transform": "ternary", "ternary_scale": "row", "act_quant": "int8", "qat_ramp_steps": 0,
+             "alpha": 0.5, "temperature": 2.0, "save_every": 335, "log_every": 20, "gpu_mem_frac": 0.55},
+    "args_A": {"batch_size": 32, "grad_accum": 1, "lr": 5e-4, "epochs": 10, "eval_every": 335,
+               "patience": 5, "val_max": 200, "val_em": 200,
+               "train": "${V4_TRAIN}", "val": "${V4_DEV}"},
+    "eval_args": {"dtype": "fp32", "test": "${V4_DEV}", "out": "${V4_OUT}/results/task_eval_v4.csv", "preds_dir": "${V4_OUT}/results/preds"},
+    "tag_prefix": "",
+    "summary_csv": "${V4_OUT}/results/qat_queue_v4.csv",
+    "max_retries": 1,
+    "delete_states": true
+  },
+  "candidates": [
+    {"name": "QA4_v8k_L24",  "line": "A", "student": "${V4_OUT}/distill/A4_v8k_L24/best",  "requires": "${V4_OUT}/distill/A4_v8k_L24/EVAL_DONE.json",  "out": "${V4_OUT}/qat/QA4_v8k_L24"},
+    {"name": "QA4_v16k_L24", "line": "A", "student": "${V4_OUT}/distill/A4_v16k_L24/best", "requires": "${V4_OUT}/distill/A4_v16k_L24/EVAL_DONE.json", "out": "${V4_OUT}/qat/QA4_v16k_L24"},
+    {"name": "QA4_v16k_L30", "line": "A", "student": "${V4_OUT}/distill/A4_v16k_L30/best", "requires": "${V4_OUT}/distill/A4_v16k_L30/EVAL_DONE.json", "out": "${V4_OUT}/qat/QA4_v16k_L30"},
+    {"name": "QA4_v8k_L30",  "line": "A", "student": "${V4_OUT}/distill/A4_v8k_L30/best",  "requires": "${V4_OUT}/distill/A4_v8k_L30/EVAL_DONE.json",  "out": "${V4_OUT}/qat/QA4_v8k_L30"},
+    {"name": "QA4_v16k_L20", "line": "A", "student": "${V4_OUT}/distill/A4_v16k_L20/best", "requires": "${V4_OUT}/distill/A4_v16k_L20/EVAL_DONE.json", "out": "${V4_OUT}/qat/QA4_v16k_L20"}
+  ]
+}

@@ -23,7 +23,7 @@ Tasarım
 * AdamW + lineer warmup + cosine azalma; fp32 ana ağırlıklar, ileri/geri geçiş
   bf16 autocast (12GB GPU'ya sığar, fp32 kadar kararlı).
 * Her --eval_every adımda: val loss (tüm val ya da --val_max örnek) ve val'in
-  ilk --val_em örneğinde greedy exact-match (eval/eval_commands.py ile aynı
+  ilk --val_em örneğinde (--select_val verilirse o dosyada) greedy exact-match (eval/eval_commands.py ile aynı
   üretim kodu). En iyi checkpoint (önce EM, eşitlikte düşük val loss)
   --out klasörüne safetensors + tokenizer olarak kaydedilir.
 * Log satırları hem stdout'a hem --log dosyasına yazılır (satır satır flush);
@@ -187,6 +187,9 @@ def main():
     ap.add_argument("--log_every", type=int, default=10)
     ap.add_argument("--val_max", type=int, default=1000, help="val loss için en çok örnek")
     ap.add_argument("--val_em", type=int, default=100, help="exact-match için val örnek sayısı")
+    ap.add_argument("--select_val", default="",
+                    help="boş değilse en iyi checkpoint / early stopping EM'i bu jsonl'in ilk --val_em "
+                         "örneğinde ölçülür (ör. dağılım dışı dev_v3); val loss yine --val'de")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     ap.add_argument("--no_save", action="store_true", help="checkpoint kaydetme (hız ölçümü)")
@@ -210,6 +213,7 @@ def main():
     model.train()
 
     train_raw, val_raw = load_jsonl(args.train), load_jsonl(args.val)
+    sel_raw = load_jsonl(args.select_val) if args.select_val else val_raw   # EM (seçim) kümesi
     train = [encode_example(tok, e, args.max_len) for e in train_raw]
     val = [encode_example(tok, e, args.max_len) for e in val_raw[:args.val_max]]
     n_trunc = sum(t for *_, t in train)
@@ -218,7 +222,8 @@ def main():
     lens = sorted(len(x) for x, _ in train)
     log(f"veri: train {len(train)} (kesilen {n_trunc}), val {len(val)}, "
         f"uzunluk medyan {lens[len(lens) // 2]} max {lens[-1]}, "
-        f"cevap token/örnek {sum(sum(l != -100 for l in y) for _, y in train) / len(train):.1f}")
+        f"cevap token/örnek {sum(sum(l != -100 for l in y) for _, y in train) / len(train):.1f}"
+        + (f", seçim EM kümesi {args.select_val} ({min(args.val_em, len(sel_raw))})" if args.select_val else ""))
 
     steps_per_epoch = math.ceil(len(train) / (args.batch_size * args.grad_accum))
     total = math.ceil(steps_per_epoch * args.epochs)
@@ -250,8 +255,8 @@ def main():
         nonlocal best
         te = time.time()
         vl = val_loss(model, val, args.batch_size, pad_id, device, use_bf16)
-        s = val_em(model, tok, val_raw[:args.val_em], args.batch_size, use_bf16)
-        msg = (f"EVAL step {step} val_loss {vl:.4f} val_em {s['exact_match']:.3f} "
+        s = val_em(model, tok, sel_raw[:args.val_em], args.batch_size, use_bf16)
+        msg = (f"EVAL step {step} val_loss {vl:.4f} {'dev_em' if args.select_val else 'val_em'} {s['exact_match']:.3f} "
                f"json_valid {s['json_valid']:.3f} intent_acc {s['intent_acc']:.3f} "
                f"slot_f1 {fmt(s['slot_f1'])} (n={s['n']}, {time.time() - te:.1f}s)")
         key = (s["exact_match"], vl)
@@ -264,7 +269,7 @@ def main():
                 tok.save_pretrained(args.out)
                 with open(os.path.join(args.out, "sft_meta.json"), "w", encoding="utf-8") as f:
                     json.dump({"step": step, "val_loss": vl, "val_em": s["exact_match"],
-                               "args": vars(args)}, f, indent=1, ensure_ascii=False)
+                               "em_set": args.select_val or args.val, "args": vars(args)}, f, indent=1, ensure_ascii=False)
             msg += "  * en iyi, kaydedildi" if not args.no_save else "  * en iyi"
         log(msg)
         return improved
@@ -311,7 +316,7 @@ def main():
         if args.max_steps <= 0 and epoch >= math.ceil(args.epochs):
             done = True
 
-    log(f"bitti: {step} adım, {hms(time.time() - t0)}, en iyi val_em {best[0]:.3f} "
+    log(f"bitti: {step} adım, {hms(time.time() - t0)}, en iyi {'dev_em' if args.select_val else 'val_em'} {best[0]:.3f} "
         f"val_loss {best[1]:.4f} -> {args.out}; ram_peak {ram_gb()[1]:.2f}GB"
         + (f", gpu_peak {torch.cuda.max_memory_allocated() / 2**30:.2f}GB"
            if device.startswith("cuda") else ""))

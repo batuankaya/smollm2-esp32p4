@@ -42,9 +42,9 @@ SYSTEM = "Convert the command to JSON."
 IM_END = "<|im_end|>"
 
 
-def commands_calib(tok, n, seed):
+def commands_calib(tok, n, seed, path=None):
     """Egitim verisinden n ornek: sohbet sablonu (prompt + cevap + <|im_end|>)."""
-    with open(os.path.join(ROOT, "data/commands/train.jsonl"), encoding="utf-8") as f:
+    with open(path or os.path.join(ROOT, "data/commands/train.jsonl"), encoding="utf-8") as f:
         rows = [json.loads(l) for l in f if l.strip()]
     random.Random(seed).shuffle(rows)
     seqs = []
@@ -114,6 +114,8 @@ def main():
     ap.add_argument("--src", required=True)
     ap.add_argument("--calib", choices=["commands", "wikitext"], required=True)
     ap.add_argument("--k", type=int, required=True)
+    ap.add_argument("--calib_data", default=os.path.join(ROOT, "data/commands/train.jsonl"),
+                    help="--calib commands icin egitim jsonl'i (test seti verilmez)")
     ap.add_argument("--strategy", choices=["bi", "last", "random"], default="bi")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--n_calib", type=int, default=None, help="commands: 256; wikitext: 64")
@@ -133,7 +135,7 @@ def main():
     pad = tok.pad_token_id if tok.pad_token_id is not None else 0
 
     if args.calib == "commands":
-        seqs = commands_calib(tok, args.n_calib or 256, args.seed)
+        seqs = commands_calib(tok, args.n_calib or 256, args.seed, args.calib_data)
     else:
         seqs = wikitext_calib(tok, args.n_calib or 64, args.seq_len)
     bi, n_tok = block_influence(model, seqs, pad, args.device)
@@ -167,7 +169,8 @@ def main():
     n_params = sum(p.numel() for p in model.parameters())
     out = f"{name}_L{len(keep)}" + ("" if args.strategy == "bi" else f"_{args.strategy}")
     out_dir = os.path.join(args.out_root, out)
-    meta = {"src": args.src, "name": name, "calib": args.calib, "calib_n_seq": len(seqs),
+    meta = {"src": args.src, "name": name, "calib": args.calib,
+            "calib_data": args.calib_data if args.calib == "commands" else "", "calib_n_seq": len(seqs),
             "calib_n_tokens": n_tok, "strategy": args.strategy, "seed": args.seed,
             "k": args.k, "dropped": drop, "kept": keep, "n_params": n_params,
             "bi": bi, "timestamp": datetime.now().isoformat(timespec="seconds")}

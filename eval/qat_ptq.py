@@ -42,10 +42,35 @@ def append(path, row):
         w.writerow(row)
 
 
+def parse_cfg(cfg):
+    """'row:int8' | 'tensor:none' | 'group128:int8' | 'group128h:int8' (h = fp16 grup ölçeği)
+    | ...':i8=0-23' (int8 kalacak bloklar, '-' ile). -> (scale, act, apply_ternary kwargs)."""
+    parts = cfg.split(":")
+    if len(parts) < 2:
+        raise SystemExit(f"--configs {cfg!r}: 'ölçek:aktivasyon[:i8=0-23]' bekleniyor")
+    sc, act, kw = parts[0], parts[1], {}
+    if sc.startswith("group"):
+        g = sc[5:]
+        kw["scale_fp16"] = g.endswith("h")
+        g = g.rstrip("h")
+        if not g.isdigit():
+            raise SystemExit(f"--configs {cfg!r}: grup boyu yok (ör. group128 ya da group128h)")
+        kw["group"], sc = int(g), "group"
+    elif sc not in ("row", "tensor"):
+        raise SystemExit(f"--configs {cfg!r}: ölçek row|tensor|groupG[h] olmalı")
+    for extra in parts[2:]:
+        if not extra.startswith("i8="):
+            raise SystemExit(f"--configs {cfg!r}: bilinmeyen ek {extra!r} (yalnızca i8=0-23)")
+        kw["int8_layers"] = [int(x) for x in extra[3:].split("-") if x]
+    return sc, act, kw
+
+
 def zero_frac(model):
     z = n = 0
     for _, m in TQ.bitlinears(model):
-        t, _ = TQ.ternarize(m.weight.detach().float(), m.scale_mode)
+        if m.weight_format != "ternary":
+            continue
+        t, _ = m.quant_parts()
         z += int((t == 0).sum())
         n += t.numel()
     return z / n if n else float("nan")
@@ -85,7 +110,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--line", choices=["A", "B"], required=True)
     ap.add_argument("--src", required=True)
-    ap.add_argument("--configs", default="fp,row:int8,row:none,tensor:int8,tensor:none")
+    ap.add_argument("--configs", default="fp,row:int8,row:none,tensor:int8,tensor:none",
+                    help="virgülle: fp | row:int8 | group128:int8 | group128h:int8 (fp16 ölçek) | row:int8:i8=0-23")
     ap.add_argument("--test", default=os.path.join(ROOT, "data/commands/test_draft.jsonl"))
     ap.add_argument("--out", default=os.path.join(ROOT, "results/qat.csv"))
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
@@ -100,9 +126,15 @@ def main():
     for cfg in args.configs.split(","):
         t0 = time.time()
         m = copy.deepcopy(base)
-        scale, act = ("-", "-") if cfg == "fp" else cfg.split(":")
+        scale, act = ("-", "-") if cfg == "fp" else cfg.split(":")[:2]
         if cfg != "fp":
-            TQ.apply_ternary(m, scale, act)
+            sc, act, kw = parse_cfg(cfg)
+            try:
+                TQ.apply_ternary(m, sc, act, **kw)
+            except ValueError as e:
+                raise SystemExit(f"--configs {cfg!r}: {e}")
+            if kw:   # CSV 'scale' sütunu: seçenekler dahil (ör. group128h+i8=0-23)
+                scale = cfg.split(":")[0] + "".join("+" + x for x in cfg.split(":")[2:])
         m.to(args.device).eval()
         zf = zero_frac(m) if cfg != "fp" else ""
         with torch.no_grad():

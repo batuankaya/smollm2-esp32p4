@@ -216,7 +216,7 @@ def eval_candidate(c, log, qname):
     return True
 
 
-def acquire_lock(path, log):
+def acquire_lock(path, log, force=False):
     if os.path.exists(path):
         try:
             pid = int(open(path).read().strip() or 0)
@@ -225,7 +225,10 @@ def acquire_lock(path, log):
         try:
             import psutil
             alive = pid and psutil.pid_exists(pid) and "python" in psutil.Process(pid).name().lower()
-        except Exception:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001
+            if not (force and time.time() - os.path.getmtime(path) > 24 * 3600):
+                raise SystemExit(f"kilit ({path}) doğrulanamadı (psutil yok/hata: {e!r}); sessizce devralınmaz. "
+                                 f"Çalışan kuyruk yoksa kilidi silin ya da kilit >24 sa eskiyse --force_lock verin.")
             alive = False
         if alive and pid != os.getpid():
             raise SystemExit(f"kuyruk zaten çalışıyor (PID {pid}); kilit: {path}")
@@ -242,7 +245,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("queue", help="train/queues/<ad>.json")
     ap.add_argument("--status", action="store_true", help="yalnızca durumu yazdır")
+    ap.add_argument("--force_lock", action="store_true", help="psutil doğrulaması yoksa >24 sa eski kilidi devral")
     ap.add_argument("--only", default="", help="virgülle aday adları")
+    ap.add_argument("--log_dir", default=os.path.join(ROOT, "logs"), help="queue_<ad>.log klasörü")
     args = ap.parse_args()
     qpath = absp(args.queue)
     qname = os.path.splitext(os.path.basename(qpath))[0]
@@ -255,9 +260,9 @@ def main():
             miss = missing_input(c) if status(c) == "bekliyor" else ""
             print(f"  {c['name']:28s} {c['line']}  {status(c):28s} {c['out']}" + (f"  ({miss})" if miss else ""))
         return 0
-    log = Log(os.path.join(ROOT, "logs", f"queue_{qname}.log"))
+    log = Log(os.path.join(args.log_dir, f"queue_{qname}.log"))
     lock = qpath + ".lock"
-    acquire_lock(lock, log)
+    acquire_lock(lock, log, args.force_lock)
     if os.name != "nt":
         signal.signal(signal.SIGTERM, lambda *a: (_ for _ in ()).throw(KeyboardInterrupt()))
     log(f"kuyruk {qname}: {len(cands)} aday: " + ", ".join(f"{c['name']}[{status(c)}]" for c in cands))

@@ -6,6 +6,7 @@ Sonuçlar results/qat_tests.csv'ye yazılır. Hepsi CPU'da çalışır (GPU baş
     python train/test_qat.py resume      # 3) kısa QAT koşusu ZORLA öldür + --resume == kesintisiz (bit-bit)
     python train/test_qat.py resume --ramp 10   #    aynısı, yumuşak geçiş (lam) açıkken
     python train/test_qat.py evalcons    # 4) best/'dan yüklenen model == eğitimdeki kuantize forward
+    python train/test_qat.py mixed       # 5) grup ölçeği + int8 katmanlar + int8 lm_head (şekil, STE, ölçek, kayıt)
     python train/test_qat.py all
 """
 from __future__ import annotations
@@ -279,13 +280,161 @@ def test_evalcons(args):
             shutil.rmtree(tmp, ignore_errors=True)
 
 
+# ====================================================================== 5) grup ölçeği + int8 katmanlar
+def _tiny_llama(tie, seed=0):
+    from transformers import LlamaConfig, LlamaForCausalLM
+    torch.manual_seed(seed)
+    cfg = LlamaConfig(vocab_size=96, hidden_size=80, intermediate_size=160, num_hidden_layers=3,
+                      num_attention_heads=5, num_key_value_heads=1, tie_word_embeddings=tie)
+    return LlamaForCausalLM(cfg).eval()
+
+
+def test_mixed(args):
+    """--ternary_scale group / --keep_int8_layers / --int8_lm_head: şekiller, STE, ölçek doğruluğu,
+    int8 yolu, kaydet-yükle-dışa aktar tutarlılığı (küçük rastgele Llama + gerçek hat A modeli)."""
+    import ternary as TQ
+    torch.manual_seed(0)
+    F = torch.nn.functional
+    # (a) grup ölçeği: elle hesaplanan absmean ile aynı mı (80 % 32 = 16 -> kısa son grup)
+    G, w = 32, torch.randn(24, 80)
+    t, s = TQ.ternarize(w, "group", G)
+    ok_s = True
+    for g0 in range(0, 80, G):
+        ref = w[:, g0:g0 + G].abs().mean(1, keepdim=True).clamp(min=TQ.EPS)
+        ok_s &= torch.allclose(s[:, g0:g0 + G], ref.expand(-1, min(G, 80 - g0)), rtol=1e-6, atol=0)
+        ok_s &= bool((s[:, g0:g0 + G] == s[:, g0:g0 + 1]).all())          # grup içinde tek ölçek
+    ok_t = set(t.unique().tolist()) <= {-1.0, 0.0, 1.0} and torch.equal((t * s) / s, t)
+    sg = TQ.group_scales(s, G)
+    record("mixed", "-", "group_scale_is_group_absmean", f"{tuple(sg.shape)}", ok_s and ok_t and sg.shape == (24, 3),
+           "G=32, in=80 (son grup 16): s[i,g] == mean|W[i,g]|, grup içinde sabit, T∈{-1,0,1}, (out, ng)=(24,3)")
+    # (b) int8 ağırlık: Q tamsayı ∈[-127,127], s = max|W|/127, her satırda max|Q| = 127
+    q, s8 = TQ.int8_weight(w)
+    ok8 = bool((q == q.round()).all() and q.abs().max() <= 127 and (q.abs().amax(1) == 127).all())
+    ok8 &= torch.allclose(s8, w.abs().amax(1, keepdim=True) / 127.0)
+    record("mixed", "-", "int8_weight_per_row_absmax", str(ok8), ok8, "Q∈[-127,127] tamsayı, s=max|W_i|/127, max|Q_i|=127")
+    # (c) forward şekli + STE gradyanı == kuantize ağırlık/aktivasyona göre gradyan (grup ve int8)
+    for fmt in ("group", "int8"):
+        bl = TQ.BitLinear(80, 24, scale_mode="group" if fmt == "group" else "row", group=G if fmt == "group" else 0,
+                          weight_format="int8" if fmt == "int8" else "ternary")
+        bl.weight = torch.nn.Parameter(w.clone())
+        x = torch.randn(2, 5, 80, requires_grad=True)
+        gy = torch.randn(2, 5, 24)
+        y = bl(x)
+        (y * gy).sum().backward()
+        tq, sq = bl._quant(bl.weight.detach())
+        qx, sx = TQ.act_quant_int8(x.detach())
+        wq = (tq * sq).requires_grad_()
+        xq = (qx * sx).requires_grad_()
+        y2 = F.linear(xq, wq)
+        (y2 * gy).sum().backward()
+        dw = (bl.weight.grad - wq.grad).abs().max().item()
+        dx = (x.grad - xq.grad).abs().max().item()
+        ok = y.shape == (2, 5, 24) and torch.equal(y.detach(), y2.detach()) and dw < 1e-6 and dx < 1e-6
+        record("mixed", "-", f"forward_shape_and_ste_{fmt}", f"dW {dw:.1e} dx {dx:.1e}", ok,
+               "çıkış (2,5,24); forward == F.linear(X_q, W_q); dL/dW_gölge == dL/dW_q, dL/dx == dL/dx_q")
+    # (d) bağlı lm_head + --int8_lm_head -> hata (SmolLM2 durumu); bağlı değilse int8 (fp32 aktivasyon)
+    try:
+        TQ.apply_ternary(_tiny_llama(True), int8_lm_head=True)
+        tied_err = False
+    except ValueError:
+        tied_err = True
+    record("mixed", "-", "int8_lm_head_tied_rejected", str(tied_err), tied_err,
+           "tie_word_embeddings=True: lm_head = embedding (export zaten int8) -> ValueError")
+    # (d2) fp16 grup ölçeği: s fp16'da tam temsil edilir, fp32 ölçeğin en yakın fp16'sı; T fp16 ölçekle
+    #      üretilir; geçersiz birleşimler (fp16+row, group boyu + row) ValueError
+    t16, s16 = TQ.ternarize(w, "group", G, fp16=True)
+    _, s32 = TQ.ternarize(w, "group", G)
+    ok16 = torch.equal(s16.half().float(), s16) and torch.equal(s16, s32.half().float())
+    ok16 &= torch.equal(t16, (w / s16).round().clamp(-1, 1)) and set(t16.unique().tolist()) <= {-1.0, 0.0, 1.0}
+    m16 = _tiny_llama(True)
+    TQ.apply_ternary(m16, "group", "int8", group=G, scale_fp16=True)
+    ok16 &= m16.qat_config.get("scale_fp16") is True and all(b.scale_fp16 for _, b in TQ.bitlinears(m16))
+    bad = 0
+    for kw in (dict(scale_mode="row", scale_fp16=True), dict(scale_mode="row", group=G)):
+        try:
+            TQ.apply_ternary(_tiny_llama(True), **kw)
+        except ValueError:
+            bad += 1
+    record("mixed", "-", "group_scale_fp16", f"ok={ok16} rejected={bad}/2", ok16 and bad == 2,
+           "s == fp16(s_fp32) ve fp16-tam; T = round(W/s16); qat_config scale_fp16; row+fp16 / row+group -> ValueError")
+    # (d3) --resume kuantizasyon argümanı kontrolü: aynı (eski durumda eksik anahtar = varsayılan) geçer,
+    #      farklı grup / int8 katman listesi SystemExit
+    from distill import check_resume_quant_args
+    cur = dict(student_transform="ternary", ternary_scale="group", ternary_group=128, keep_int8_layers="23,0",
+               act_quant="int8", int8_lm_head=False, ternary_scale_fp16=False)
+    res = []
+    for saved, expect_ok in ((dict(cur, keep_int8_layers="0, 23"), True),
+                             ({k: v for k, v in cur.items() if k != "ternary_scale_fp16"}, True),
+                             (dict(cur, ternary_group=64), False), (dict(cur, keep_int8_layers="0"), False),
+                             (dict(cur, ternary_scale_fp16=True), False)):
+        try:
+            check_resume_quant_args(saved, cur, "state.pt")
+            res.append(expect_ok)
+        except SystemExit:
+            res.append(not expect_ok)
+    record("mixed", "-", "resume_quant_args_check", f"{sum(res)}/{len(res)}", all(res),
+           "aynı/normalize liste/eksik anahtar geçer; farklı grup, int8 katman, fp16 -> SystemExit")
+    # (e) küçük bağlı olmayan model: grup + int8 katman {0,2} + int8 lm_head; kaydet -> yükle -> aynı logit;
+    #     export_ternary: Q*s == ağırlık; v4 export (export_llama2c) boyut formülü
+    m = _tiny_llama(False)
+    TQ.apply_ternary(m, "group", "int8", group=G, int8_layers="0,2", int8_lm_head=True)
+    fmts = {n: (bl.weight_format, bl.scale_mode) for n, bl in TQ.bitlinears(m)}
+    ok_layout = all(f == ("int8", "row") for n, f in fmts.items() if ".layers.0." in n or ".layers.2." in n) \
+        and all(f == ("ternary", "group") for n, f in fmts.items() if ".layers.1." in n) \
+        and fmts.get("lm_head") == ("int8", "row") and m.lm_head.act_quant == "none"
+    ids = torch.randint(0, 96, (2, 9))
+    with torch.no_grad():
+        ref = m(ids).logits
+    ok_ck, n_ck = TQ.check_ternary_weights(m)
+    tmp = tempfile.mkdtemp(prefix="qat_mixed_", dir=os.path.join(ROOT, "checkpoints"))
+    try:
+        TQ.save_quantized(m, tmp)
+        from transformers import AutoModelForCausalLM
+        m2 = TQ.load_qat_if_any(AutoModelForCausalLM.from_pretrained(tmp, dtype=torch.float32), tmp).eval()
+        with torch.no_grad():
+            got = m2(ids).logits
+        d = (got - ref).abs().max().item()
+        record("mixed", "-", "tiny_layout_and_reload", f"{d:.3e}", ok_layout and ok_ck and d < 1e-5,
+               f"katman 0,2 int8, 1 grup ternary, lm_head int8 (act none); check_ternary_weights {ok_ck} ({n_ck}); "
+               f"kaydet+load_qat_if_any max|Δlogit|")
+        info = TQ.export_ternary(tmp, os.path.join(tmp, "x.safetensors"))
+        from safetensors.torch import load_file
+        tens = load_file(os.path.join(tmp, "x.safetensors"))
+        ok_e = True
+        for n, bl in TQ.bitlinears(m2):
+            tt, ss, f = tens[n + ".t"].float(), tens[n + ".s"], int(tens[n + ".fmt"][0])
+            s_full = TQ.expand_group_scale(ss, G, tt.shape[1]) if (f == 0 and ss.dim() == 2) else ss.reshape(-1, 1)
+            ok_e &= torch.equal(tt * s_full, bl.weight.detach()) and f == (1 if bl.weight_format == "int8" else 0)
+        record("mixed", "-", "export_ternary_mixed_exact", f"{info['n_linear']} lineer", ok_e,
+               "<ad>.t * <ad>.s == best/ ağırlığı (grup ölçeği (out, ng), int8 satır ölçeği), .fmt doğru")
+    finally:
+        if not args.keep:
+            shutil.rmtree(tmp, ignore_errors=True)
+    # (f) gerçek hat A modeli (A2_v8k_L20): grup 128 + int8 {0, 19}; ileri/geri, her gölge ağırlığa gradyan
+    model, tok = _load(STUDENT)
+    model.config.use_cache = False
+    L = len(model.model.layers)
+    TQ.apply_ternary(model, "group", "int8", group=128, int8_layers=[0, L - 1])
+    model.train()
+    ids = tok(["<|im_start|>user\nwake me up at 7<|im_end|>\n"], return_tensors="pt").input_ids
+    out = model(input_ids=ids, labels=ids)
+    out.loss.backward()
+    bls = TQ.bitlinears(model)
+    n_i8 = sum(bl.weight_format == "int8" for _, bl in bls)
+    nzl = sum(int(bl.weight.grad is not None and bl.weight.grad.abs().sum() > 0) for _, bl in bls)
+    ok_ck, _ = TQ.check_ternary_weights(model)
+    ok = out.logits.shape == (1, ids.shape[1], model.config.vocab_size) and nzl == len(bls) and n_i8 == 14 and ok_ck
+    record("mixed", "A", "real_model_group128_int8_first_last", f"{nzl}/{len(bls)} gradyanlı, {n_i8} int8", ok,
+           f"{STUDENT}: logit şekli {tuple(out.logits.shape)}, loss {out.loss.item():.3f}, check_ternary_weights {ok_ck}")
+
+
 def main():
     try:
         sys.stdout.reconfigure(encoding="utf-8")
     except Exception:  # noqa: BLE001
         pass
     ap = argparse.ArgumentParser()
-    ap.add_argument("test", choices=["values", "ste", "resume", "evalcons", "all"])
+    ap.add_argument("test", choices=["values", "ste", "resume", "evalcons", "mixed", "all"])
     ap.add_argument("--steps", type=int, default=16)
     ap.add_argument("--save_every", type=int, default=4)
     ap.add_argument("--ramp", type=int, default=0)
@@ -295,7 +444,7 @@ def main():
     ap.add_argument("--keep", action="store_true")
     args = ap.parse_args()
     torch.set_num_threads(max(1, (os.cpu_count() or 4) // 2))
-    tests = ["values", "ste", "evalcons", "resume"] if args.test == "all" else [args.test]
+    tests = ["values", "ste", "evalcons", "mixed", "resume"] if args.test == "all" else [args.test]
     for t in tests:
         print(f"== {t}", flush=True)
         globals()[f"test_{t}"](args)

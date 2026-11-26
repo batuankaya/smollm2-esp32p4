@@ -61,9 +61,14 @@ typedef struct {
 // export/c_ref/runt.c. Agirlik W = T * w_s (T in {-1,0,+1}, w_s satir basi fp32);
 // 2 bit/trit (kod = t+1), sutun j -> bayt p[i][j>>2], bitler 2*(j&3).
 
+// v4 (export_llama2c.py TERNARY_V4_FORMAT): gs > 0 ise s (d, ng) grup olcekleri (G'lik giris
+// gruplari, ng = ceil(n/G)); q != NULL ise int8 katman matrisi (p = NULL, s satir basi).
 typedef struct {
-    const float *s;   // (d,)      satir basi olcek w_s
-    const uint8_t *p; // (d, n/4)  paketli trit'ler: 4 trit/bayt
+    const float *s;   // (d,)      satir basi olcek w_s  | v4 grup: (d, ng)
+    const uint8_t *p; // (d, n/4)  paketli trit'ler: 4 trit/bayt (int8 katmanda NULL)
+    const int8_t *q;  // v4 int8 katman: (d, n) int8; ternary'de NULL
+    int gs;           // v4 grup boyu G (0: satir basi olcek, v3 ile ayni)
+    const uint16_t *sh; // v4 fp16 grup olcekleri (d, ng); NULL ise fp32 (s)
 } TernaryTensor;
 
 typedef struct {
@@ -78,7 +83,8 @@ typedef struct {
 } TernaryWeights;
 
 #define LLM_FMT_FP32    0   // llama2.c legacy (version 0) fp32
-#define LLM_FMT_TERNARY 3   // "ak42" magic, version 3
+#define LLM_FMT_TERNARY 3   // "ak42" magic, version 3 ya da 4 (v4: grup olcegi / int8 katmanlar)
+#define LLM_V4_MAX_LAYERS 128
 
 typedef struct {
     float *x, *xb, *xb2;  // (dim,)
@@ -107,7 +113,12 @@ typedef struct {
     float rope_theta, norm_eps, act_eps;
     int act_quant;        // ternary: 1 = int8 token basi aktivasyon, 0 = fp32 aktivasyon
     int shared_cls;
-    size_t layers_off, layer_bytes; // ternary: katman blogunun dosya ofseti / katman basi bayt
+    size_t layers_off, layer_bytes; // ternary: katman blogunun dosya ofseti / (ternary) katman basi bayt
+    int version;          // ternary dosya surumu: 3 ya da 4
+    int group_size;       // v4: grup olcegi boyu G (0: satir basi)
+    int n_int8;           // v4: int8 katman sayisi
+    uint8_t layer_fmt[LLM_V4_MAX_LAYERS]; // v4: katman l bicimi (0 ternary, 1 int8); v3'te kullanilmaz
+    int scale_fp16;       // v4: grup olcekleri fp16 (baslik bayti 41)
     RunState state;
     void *owned_data;     // biz ayirdiysak (PSRAM kopyasi) burada; yoksa NULL
     size_t data_size;     // modelin dosya boyutu (tampon daha buyuk olabilir: flash bolumu)

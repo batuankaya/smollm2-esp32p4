@@ -9,6 +9,9 @@ Desteklenen formatlar (Karpathy llama2.c export.py'den, MIT):
                 basi fp32 olcek, normlar fp32. --hf bir QAT best/ ya da PTQ
                 klasoru olmali (qat_config.json). export/c_ref/runt.c ile
                 okunur. Bayt duzeni: asagidaki TERNARY_FORMAT.
+  --version 4 : v3 + (satir, G'lik giris grubu) basi ternary olcek (--ternary_scale group)
+                ve katman basi bicim (int8 katmanlar, --keep_int8_layers). runt.c ve
+                firmware llm.c hem v3'u hem v4'u okur. Bayt duzeni: TERNARY_V4_FORMAT.
 
 Boyutlar (dim, hidden_dim, katman sayisi, head sayilari, vocab) her zaman
 modelin config'inden VE agirlik tensorlerinin sekillerinden okunur; hicbiri
@@ -417,13 +420,196 @@ def version3_export(model_dir, w, p, path, seq_len):
     return dict(qat_config=qcfg, zero_frac=n_zero / n_all, sizes=sz)
 
 
+# -----------------------------------------------------------------------------
+# version 4: ternary + grup olcegi + karisik hassasiyet (int8 katmanlar)
+
+TERNARY_V4_FORMAT = """
+v4 = v3 + iki secenek (v3 dosyalari degismeden okunmaya devam eder)
+-------------------------------------------------------------------------------
+HEADER (256 bayt) - v3 ile ayni alanlar, ek olarak:
+  4   int32   version = 4
+  39  uint8   scale_mode        (0: row, 1: tensor, 2: group)
+  41  uint8   scale_dtype       (0: fp32 grup olcegi, 1: fp16 grup olcegi (IEEE binary16); yalnizca group)
+  48  uint32  ternary_layer_bytes (ternary bir katmanin bayt sayisi)
+  52  uint32  group_size G      (0: satir basi olcek (v3 gibi); >0: G'lik giris gruplari, G % 16 == 0)
+  56  uint32  int8_layer_bytes  (int8 bir katmanin bayt sayisi)
+  60  uint32  n_int8_layers     (bilgi)
+  128 uint8   layer_format[n_layers]  (0: ternary, 1: int8); n_layers <= 128
+NORMLAR, EMBEDDING: v3 ile ayni
+KATMANLAR (l = 0..n_layers-1, ardisik; katman boyutu layer_format[l]'e gore)
+  sirayla wq, wk, wv, wo, w1, w2, w3; her matris (out, in), ng = ceil(in / G) (G = 0 -> ng = 1):
+    ternary:  s[out][ng] fp32 (satir i'nin ng grup olcegi ardisik), p[out][in/4] uint8 (v3 paketleme)
+              scale_dtype=1: s[out][ng] fp16 (2 bayt), blok 4 bayta sifirla doldurulur, sonra p
+              (C/firmware fp16 -> fp32 donusumunu kullanim aninda TAM yapar: ayni deger, bit-bit)
+    int8   :  s[out] fp32 (satir basi absmax/127), q[out][in] int8
+  Son grup kisa olabilir (in % G != 0; ornek 576 = 4*128 + 64).
+WCLS (shared_classifier == 0): q[vocab][dim] int8, s[vocab] fp32 (v3 gibi)
+Grup cekirdeginin toplama sirasi (runt.c = firmware llm.c, bit-bit):
+  sum = 0.0f; for g in 0..ng-1: sum += (float)acc[i][g] * s[i][g];  y_i = sum * x_s
+"""
+
+V4_HF = dict(wq="self_attn.q_proj", wk="self_attn.k_proj", wv="self_attn.v_proj", wo="self_attn.o_proj",
+             w1="mlp.gate_proj", w2="mlp.down_proj", w3="mlp.up_proj")
+V4_MAX_LAYERS = 128
+
+
+def v4_shapes(dim, hidden_dim, n_heads, n_kv_heads):
+    kv_dim = n_kv_heads * (dim // n_heads)
+    return [(dim, dim), (kv_dim, dim), (kv_dim, dim), (dim, dim),
+            (hidden_dim, dim), (dim, hidden_dim), (hidden_dim, dim)]   # (out, in), V3_MATS sirasi
+
+
+def v4_sizes(dim, hidden_dim, n_layers, n_heads, n_kv_heads, vocab_size, shared=True, group=0, int8_layers=(),
+             scale_fp16=False):
+    """v4 dosyasinin bayt sayisi (export ile ayni sira). group_scales = grup olceklerinin
+    satir basi olcege gore EK baytlari; int8_extra = int8 katmanlarin ternary'ye gore EK baytlari."""
+    shapes = v4_shapes(dim, hidden_dim, n_heads, n_kv_heads)
+    ng = lambda i: -(-i // group) if group else 1
+    sbytes = (lambda o, i: (2 * o * ng(i) + 3) // 4 * 4) if (group and scale_fp16) else (lambda o, i: 4 * o * ng(i))
+    t_layer = sum(sbytes(o, i) + o * i // 4 for o, i in shapes)
+    t_layer_row = sum(4 * o + o * i // 4 for o, i in shapes)
+    i_layer = sum(4 * o + o * i for o, i in shapes)
+    n8 = len(set(int8_layers))
+    norms = 4 * (2 * n_layers * dim + dim)
+    emb = vocab_size * dim + 4 * vocab_size
+    layers = (n_layers - n8) * t_layer + n8 * i_layer
+    return dict(header=256, norms=norms, emb=emb, ternary_layer=t_layer, int8_layer=i_layer, layers=layers,
+                n_int8_layers=n8, group_scales=(n_layers - n8) * (t_layer - t_layer_row),
+                int8_extra=n8 * (i_layer - t_layer), wcls=0 if shared else emb,
+                total=256 + norms + emb + layers + (0 if shared else emb))
+
+
+def ternary_split_group(w, group):
+    """w = T*s_grup -> (T int8 (out,in), s (out, ng) fp32). s = grup ici max|w| (tamamen sifir grupta 1).
+    T*s == w BIREBIR dogrulanir."""
+    w = w.float()
+    out_dim, in_dim = w.shape
+    ng = -(-in_dim // group)
+    a = torch.nn.functional.pad(w.abs(), (0, ng * group - in_dim)).reshape(out_dim, ng, group)
+    s = a.amax(dim=-1)
+    s = torch.where(s > 0, s, torch.ones_like(s))
+    s_full = s.repeat_interleave(group, dim=1)[:, :in_dim]
+    t = torch.round(w / s_full)
+    if not torch.equal(t * s_full, w) or t.abs().max() > 1:
+        raise SystemExit("agirlik grup ternary (T*s) degil; qat_config group ile uyusmuyor")
+    return t.to(torch.int8), s.contiguous()
+
+
+def int8_split(w, s):
+    """w = Q*s (int8 katman), s (out,) kayitli olcek -> Q int8. Q*s == w BIREBIR dogrulanir."""
+    w = w.float()
+    q = torch.round(w / s[:, None])
+    if not torch.equal(q * s[:, None], w) or q.abs().max() > 127:
+        raise SystemExit("int8 katman agirligi Q*s degil (qat_scales.safetensors uyusmuyor)")
+    return q.to(torch.int8)
+
+
+def version4_export(model_dir, w, p, path, seq_len, scale_dtype="auto"):
+    with open(os.path.join(model_dir, "qat_config.json"), encoding="utf-8") as f:
+        qcfg = json.load(f)
+    if qcfg.get("format") != "ternary_b158":
+        raise SystemExit(f"qat_config format={qcfg.get('format')} desteklenmiyor")
+    if p["rope_type"] != "default":
+        raise SystemExit(f"rope_type={p['rope_type']}: C kodu yalnizca varsayilan RoPE'u hesaplar")
+    L = p["n_layers"]
+    if L > V4_MAX_LAYERS:
+        raise SystemExit(f"v4: en fazla {V4_MAX_LAYERS} katman (layer_format tablosu baslikta)")
+    act = {"none": 0, "int8": 1}[qcfg["act_quant"]]
+    scale_mode = {"row": 0, "tensor": 1, "group": 2}[qcfg["scale"]]
+    group = int(qcfg.get("group", 0)) if qcfg["scale"] == "group" else 0
+    if qcfg["scale"] == "group" and (group <= 0 or group % 16):
+        raise SystemExit(f"group={group}: 16'nin pozitif kati olmali")
+    int8_layers = sorted(set(int(i) for i in qcfg.get("int8_layers", [])))
+    if scale_dtype == "auto":
+        scale_dtype = "fp16" if qcfg.get("scale_fp16") else "fp32"
+    fp16 = scale_dtype == "fp16"
+    if fp16 and not group:
+        raise SystemExit("--scale_dtype fp16 yalnizca grup olcekli modeller icin (qat_config scale=group)")
+    scales = {}
+    sp = os.path.join(model_dir, "qat_scales.safetensors")
+    if int8_layers or qcfg.get("int8_lm_head"):
+        from safetensors.torch import load_file
+        if not os.path.exists(sp):
+            raise SystemExit(f"{sp} yok: int8 katman olcekleri gerekli")
+        scales = load_file(sp)
+    sz = v4_sizes(p["dim"], p["hidden_dim"], L, p["n_heads"], p["n_kv_heads"], p["vocab_size"],
+                  p["shared_classifier"], group, int8_layers, fp16)
+    lfmt = bytes(1 if l in int8_layers else 0 for l in range(L))
+    n_zero = n_all = 0
+    with open(path, "wb") as f:
+        f.write(struct.pack("<Ii", LLAMA2C_MAGIC, 4))
+        f.write(header_ints(p, seq_len))
+        f.write(struct.pack("<BBBBBB2x", int(p["shared_classifier"]), 1, act, scale_mode, 1, int(fp16)))
+        f.write(struct.pack("<fIIII", 1e-5, sz["ternary_layer"], group, sz["int8_layer"], len(int8_layers)))
+        assert f.tell() == EXT_OFFSET
+        f.write(EXT_MAGIC)
+        f.write(struct.pack("<ff", p["rope_theta"], p["norm_eps"]))
+        f.write(b"\0" * (128 - f.tell()))
+        f.write(lfmt)
+        f.write(b"\0" * (256 - f.tell()))
+
+        for t in w["attention_norm"]:
+            serialize_fp32(f, t)
+        for t in w["ffn_norm"]:
+            serialize_fp32(f, t)
+        serialize_fp32(f, w["norm"])
+
+        q, s = quantize_rows_int8(w["tok_embeddings"])
+        serialize_int8(f, q)
+        serialize_fp32(f, s)
+
+        for l in range(L):
+            start = f.tell()
+            for name in V3_MATS:
+                wt = w[name][l]
+                if lfmt[l]:
+                    s = scales[f"model.layers.{l}.{V4_HF[name]}.s"].float()
+                    if name in ("wq", "wk"):   # satirlar permute edildi -> olcekler de
+                        nh = p["n_heads"] if name == "wq" else p["n_kv_heads"]
+                        s = permute_reverse(s[:, None], nh, p["head_size"])[:, 0]
+                    q = int8_split(wt, s)
+                    serialize_fp32(f, s)
+                    serialize_int8(f, q)
+                else:
+                    t, s = ternary_split_group(wt, group) if group else ternary_split(wt)
+                    pk = pack_ternary(t)
+                    assert torch.equal(unpack_ternary(pk, t.shape[1]), t)
+                    if fp16:
+                        h = s.to(torch.float16)
+                        if not torch.equal(h.float(), s):
+                            raise SystemExit("grup olcekleri fp16'da tam temsil edilemiyor: modeli --ternary_scale_fp16 "
+                                             "(PTQ: --scale_fp16) ile egitin ya da --scale_dtype fp32 kullanin")
+                        hb = h.contiguous().view(torch.int16).numpy().astype("<i2").tobytes()
+                        f.write(hb + bytes((-len(hb)) % 4))   # 4 bayt hizasina sifir dolgu
+                    else:
+                        serialize_fp32(f, s)
+                    f.write(pk.numpy().tobytes())
+                    n_zero += int((t == 0).sum())
+                    n_all += t.numel()
+            assert f.tell() - start == (sz["int8_layer"] if lfmt[l] else sz["ternary_layer"])
+        if not p["shared_classifier"]:
+            if qcfg.get("int8_lm_head"):
+                s = scales["lm_head.s"].float()
+                q = int8_split(w["output"], s)
+            else:
+                q, s = quantize_rows_int8(w["output"])
+            serialize_int8(f, q)
+            serialize_fp32(f, s)
+    assert os.path.getsize(path) == sz["total"], "dosya boyutu formulle uyusmuyor"
+    print(f"v4: ternary {n_all} agirlik, sifir orani {n_zero / max(n_all, 1):.4f}; act_quant={qcfg['act_quant']} "
+          f"scale={qcfg['scale']} group={group} scale_dtype={scale_dtype} int8_layers={int8_layers}; boyut formulu dogrulandi ({sz['total']} bayt)")
+    return dict(qat_config=qcfg, zero_frac=n_zero / max(n_all, 1), sizes=sz)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--hf", default="HuggingFaceTB/SmolLM2-135M-Instruct", help="HF model id veya klasor")
-    ap.add_argument("--version", type=int, choices=[0, 2, 3], required=True)
+    ap.add_argument("--version", type=int, choices=[0, 2, 3, 4], required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--max_seq_len", type=int, default=512)
     ap.add_argument("--group_size", type=int, default=64)
+    ap.add_argument("--scale_dtype", choices=["auto", "fp32", "fp16"], default="auto",
+                    help="v4 grup olcekleri: auto = qat_config scale_fp16 ise fp16, degilse fp32")
     args = ap.parse_args()
 
     model, w, p = load_hf(args.hf)
@@ -434,8 +620,16 @@ def main():
         legacy_export(model, w, p, args.out, args.max_seq_len)
     elif args.version == 2:
         gs = version2_export(w, p, args.out, args.max_seq_len, args.group_size)
-    else:
+    elif args.version == 3:
+        qc = os.path.join(args.hf, "qat_config.json")
+        if os.path.exists(qc):
+            with open(qc, encoding="utf-8") as f:
+                qd = json.load(f)
+            if qd.get("scale") == "group" or qd.get("int8_layers") or qd.get("int8_lm_head") or qd.get("scale_fp16"):
+                raise SystemExit("grup olcegi / int8 katman / int8 lm_head v3'te yok: --version 4 kullanin")
         extra = version3_export(args.hf, w, p, args.out, args.max_seq_len)
+    else:
+        extra = version4_export(args.hf, w, p, args.out, args.max_seq_len, args.scale_dtype)
 
     meta = dict(source=args.hf, version=args.version, seq_len=args.max_seq_len, group_size=gs,
                 **p, bytes=os.path.getsize(args.out), **extra)

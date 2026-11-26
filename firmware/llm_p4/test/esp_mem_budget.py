@@ -20,7 +20,9 @@ PSRAM'e sigmazsa yukleme hata verir (load_ok=False). demo'da model kopyasi ek ol
 CONFIG_LLM_NET_PSRAM_RESERVE_KB (WiFi/esp_hosted/LWIP/HTTP icin TASARIM rezervi; olcum degil,
 kartta acilistaki "bos bellek" satirlariyla dogrulanacak) kadar PSRAM'i bos birakir.
 
-Kullanim: python firmware/llm_p4/test/esp_mem_budget.py [--bin ...] [--app_bin build_t/llm_p4.bin]
+Kullanim: python firmware/llm_p4/test/esp_mem_budget.py [--bin ...] [--label ...]
+v4 dosyalari (grup olcegi / int8 katmanlar) da okunur; ek sutunlar: format_version, group_size,
+int8_layers, group_scale_dtype (fp32/fp16), group_scale_extra_bytes (satir basi olcege gore), int8_layers_extra_bytes (ternary'ye gore).
 """
 import argparse
 import csv
@@ -37,15 +39,31 @@ PTR = 4  # ESP32-P4 (RV32)
 
 
 def read_header(path):
+    """v3 ve v4 (export_llama2c.py TERNARY_V4_FORMAT: grup olcegi + katman basi int8) basligi."""
     with open(path, "rb") as f:
         h = f.read(256)
     magic, version = struct.unpack_from("<Ii", h, 0)
-    assert magic == 0x616B3432 and version == 3, "v3 ternary dosyasi bekleniyor"
+    assert magic == 0x616B3432 and version in (3, 4), "v3/v4 ternary dosyasi bekleniyor"
     dim, hidden, L, nh, nkv, V, seq = struct.unpack_from("<7i", h, 8)
     shared, wfmt, act, scale, efmt = h[36], h[37], h[38], h[39], h[40]
     layer_bytes, = struct.unpack_from("<I", h, 48)
+    group, i8_bytes, lfmt, sdt = 0, 0, [0] * L, 0
+    if version == 4:
+        group, i8_bytes = struct.unpack_from("<II", h, 52)
+        sdt = h[41]   # grup olcegi: 0 fp32, 1 fp16
+        lfmt = list(h[128:128 + L])
+    # satir basi olcekli ternary katmanin boyutu (grup olceginin ek maliyetini ayirmak icin)
+    kv_dim = nkv * (dim // nh)
+    shapes = [(dim, dim), (kv_dim, dim), (kv_dim, dim), (dim, dim), (hidden, dim), (dim, hidden), (hidden, dim)]
+    row_layer = sum(4 * o + o * i // 4 for o, i in shapes)
+    n8 = sum(lfmt)
     return dict(dim=dim, hidden=hidden, L=L, nh=nh, nkv=nkv, V=V, seq=seq, shared=shared, act=act,
-                layer_bytes=layer_bytes)
+                layer_bytes=layer_bytes, version=version, group=group, int8_layer_bytes=i8_bytes,
+                scale_dtype=("fp16" if sdt else "fp32") if group else "",
+                int8_layers=[l for l in range(L) if lfmt[l]],
+                layers_total=(L - n8) * layer_bytes + n8 * i8_bytes,
+                group_scale_extra=(L - n8) * (layer_bytes - row_layer),
+                int8_extra=n8 * (i8_bytes - layer_bytes))
 
 
 def parse_size(tok):
@@ -144,6 +162,10 @@ def budget_rows(args, h, cfg, cname, build_dir, parts, flash, table_end, m_off, 
             app_fits_partition=(app_bin <= parts["factory"][1]) if app_bin != "" else "",
             max_prompt_tokens=max_prompt, max_new=max_new,
             max_prompt_plus_new_fits=(seq >= max_prompt + max_new - 1) if max_prompt != "" else "",
+            format_version=h["version"], group_size=h["group"], group_scale_dtype=h["scale_dtype"],
+            int8_layers=" ".join(map(str, h["int8_layers"])),
+            group_scale_extra_bytes=h["group_scale_extra"], int8_layers_extra_bytes=h["int8_extra"],
+            label=args.label,
         ))
     return rows
 
@@ -162,6 +184,7 @@ def main():
     ap.add_argument("--prompts", default=os.path.join(FW, "models/prompts_v8k.txt"),
                     help="gomulu prompt id dosyasi (en uzun prompt icin)")
     ap.add_argument("--out", default=os.path.join(ROOT, "results/esp_mem_budget.csv"))
+    ap.add_argument("--label", default="", help="satir etiketi (ör. group128, int8L0_23)")
     args = ap.parse_args()
 
     h = read_header(args.bin)
@@ -177,7 +200,7 @@ def main():
     maxd = max(dim, hid)
     norms = (2 * L + 1) * dim * 4
     emb = V * dim + V * 4
-    layers = L * h["layer_bytes"]
+    layers = h["layers_total"]   # v3: L * layer_bytes; v4: katman bicimine gore
     wcls = 0 if h["shared"] else emb
     assert 256 + norms + emb + layers + wcls == file_bytes, "dosya boyutu basliktan hesaplananla uyusmuyor"
     layers_off = 256 + norms + emb
@@ -228,6 +251,9 @@ def main():
           f"{layers / MiB:.2f}, norm {norms / 1024:.1f} KiB); bolum {parts['model'][1] / MiB:.2f} MiB; "
           f"bolum tablosu sonu 0x{table_end:X} / flash {flash / MiB:.0f} MiB; model sonu 0x{m_off + file_bytes:X} "
           f"(16 MiB {'ustu: mmap yok, esp_partition_read' if m_off + file_bytes > 16 * MiB else 'alti'})")
+    if h["version"] == 4:
+        print(f"v4: grup {h['group']} ({h['scale_dtype'] or '-'} olcek), int8 katmanlar {h['int8_layers']}; grup olcegi ek {h['group_scale_extra'] / MiB:.2f} MiB, "
+              f"int8 katman ek {h['int8_extra'] / MiB:.2f} MiB")
     print(f"dahili RAM (tercih): TMAC tablosu {tmac / 1024:.0f} KiB; tokenizer {tok_heap / 1024:.0f} KiB, "
           f"gramer {gram / 1024:.0f} KiB (PSRAM)")
     print(f"{'config':8s} {'seq':>5} {'KV MiB':>7} {'rezerv KiB':>10} {'PSRAM kul. MiB':>14} {'bos KiB':>8} "
