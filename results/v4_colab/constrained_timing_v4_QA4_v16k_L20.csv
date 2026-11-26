@@ -1,0 +1,4 @@
+timestamp,tag,model,schema,schema_sha,constrained,test,n,device,dtype,batch_size,grammar_states,grammar_table_kib,gen_seconds,mask_seconds,mask_steps,mask_ms_per_step,mask_ms_per_row_step,masks_computed,json_valid,schema_valid,exact_match
+2026-11-26T14:32:24,QA4_v16k_L20_constrained__dev3,/content/out/lineA_v4/qat/QA4_v16k_L20/best,train/schema.py (v2),4f2f88f0ef63,True,data/commands/dev_v3.jsonl,200,cuda,fp32,16,1970,175.4,26.77,1.990,353,5.638,0.3648,363,1.0000,1.0000,0.7600
+2026-11-26T14:33:31,QA4_v16k_L20_constrained__test3,/content/out/lineA_v4/qat/QA4_v16k_L20/best,train/schema.py (v2),4f2f88f0ef63,True,data/commands/test_v3.jsonl,223,cuda,fp32,16,1970,175.4,28.41,2.068,370,5.590,0.3507,362,1.0000,1.0000,0.8386
+2026-11-26T14:34:38,QA4_v16k_L20_constrained__draft,/content/out/lineA_v4/qat/QA4_v16k_L20/best,train/schema.py (v2),4f2f88f0ef63,True,data/commands/test_draft.jsonl,206,cuda,fp32,16,1970,175.4,27.52,2.238,367,6.099,0.3846,353,1.0000,1.0000,0.9757
