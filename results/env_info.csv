@@ -1,0 +1,16 @@
+anahtar,değer,kaynak
+gpu_name,NVIDIA GeForce RTX 4070,torch.cuda.get_device_name(0)
+gpu_vram,11.99 GiB (12282 MiB),torch.cuda.get_device_properties(0).total_memory
+cuda_version,12.6,torch.version.cuda
+torch_version,2.14.1+cu126,torch.__version__
+transformers_version,5.24.0,transformers.__version__
+python_version,3.11.9,platform.python_version()
+cpu_name,AMD Ryzen 5 7600 6-Core Processor,winreg:ProcessorNameString
+cpu_logical_cores,12,os.cpu_count()
+esp_idf_version,v5.5.6,git describe (C:\Users\user\esp\esp-idf-v5.5.6)
+board_chip_revision,v3.2,serial_20261203_155105.log
+board_cpu_freq,400 MHz (400000000 Hz),serial_20261203_155105.log
+board_psram_speed,200MHz,serial_20261203_155105.log
+board_psram_size,32MB,serial_20261203_155105.log
+smol360_base_n_params,361821120,HF cache: HuggingFaceTB/SmolLM2-360M (sum(p.numel()))
+smol360_base_config,"layers=32, hidden=960, intermediate=2560, heads=15, kv_heads=5, head_dim=64, vocab=49152, tie_word_embeddings=True",HF cache: HuggingFaceTB/SmolLM2-360M config.json
