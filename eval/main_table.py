@@ -44,7 +44,8 @@ def norm_model(path):
     if "checkpoints/" in p:
         p = p.split("checkpoints/", 1)[1]
     p = re.sub(r"/best/?$", "", p)
-    return p.lower()
+    p = re.sub(r"^qat_v\d+/", "qat/", p.lower())   # qat/ ve qat_v4/ klasör farkı aynı model sayılır
+    return p
 
 
 def last(df, **conds):
@@ -185,19 +186,36 @@ def pc_speed(vocab, layers, row, fmt="v3_ternary", program="runt", exact_bin=Non
     return r
 
 
-# ESP kartı: log -> hat eşlemesi results/esp_compare*.log dosyalarından (tokenizer adı + [capture] satırı)
+# ESP kartı: log -> hat eşlemesi doğrudan firmware/llm_p4/test/out/serial_*.log içindeki
+# "gomulu tokenizer:" satırından (esp_compare*.log yalnız yedek); gramerli koşu indeksleri LLM_CASE satırlarından
+SERIAL_DIR = os.path.join(RES, "..", "firmware", "llm_p4", "test", "out")
+
+
+def _log_info(txt):
+    tok = re.search(r"gomulu tokenizer: (\S+)", txt)
+    if not tok:
+        return None
+    modes = re.findall(r"LLM_CASE: \d+ (\w+)", txt)
+    gram = [i for i, m in enumerate(modes) if m == "grammar"]
+    return ("B" if "lineB" in tok.group(1) else "A"), tok.group(1), gram
+
+
 def esp_logs():
     out = {}
-    for fn in sorted(os.listdir(RES)):
+    if os.path.isdir(SERIAL_DIR):
+        for fn in sorted(os.listdir(SERIAL_DIR)):
+            if fn.startswith("serial_") and fn.endswith(".log"):
+                info = _log_info(open(os.path.join(SERIAL_DIR, fn), encoding="utf-8", errors="replace").read())
+                if info:
+                    out[fn] = (info[0], f"test/out/{fn}", info[1], info[2])
+    for fn in sorted(os.listdir(RES)):   # yedek: serial log'u silinmişse eski esp_compare*.log
         if not (fn.startswith("esp_compare") and fn.endswith(".log")):
             continue
         txt = open(os.path.join(RES, fn), encoding="utf-8", errors="replace").read()
         cap = re.findall(r"log: .*?(serial_\d+_\d+\.log)", txt)
-        tok = re.search(r"gomulu tokenizer: (\S+)", txt)
-        if not cap or not tok:
-            continue
-        line = "B" if "lineB" in tok.group(1) else "A"
-        out[cap[-1]] = (line, fn, tok.group(1))
+        info = _log_info(txt)
+        if cap and info and cap[-1] not in out:
+            out[cap[-1]] = (info[0], fn, info[1], info[2])
     return out
 
 
@@ -218,7 +236,7 @@ def esp_latest(line):
     return best
 
 
-def esp_cells(line, row):
+def esp_cells(line, row, grammar_only=False):
     b = esp_latest(line)
     if b is None:
         row.put("kart_tok_s", MISSING)
@@ -226,19 +244,26 @@ def esp_cells(line, row):
         return
     _, lg, g = b
     n_ok = int(g.match.astype(str).str.lower().eq("true").sum())
-    row.put("kart_tok_s", float(g.tok_per_s.median()), f"esp_compare.csv:{lg} medyan {len(g)} koşu; {ESPLOG[lg][1]}", 3)
-    row.put("kart=PC", f"{n_ok}/{len(g)}", f"esp_compare.csv:{lg} match sütunu")
+    gram = ESPLOG[lg][3]
+    sel, what = g, "tüm"
+    if grammar_only and gram:   # gramerli kart satırı: yalnız grammar koşularının medyanı (plain karışmaz)
+        sel, what = g[g.run.isin(gram)], "yalnız grammar"
+    row.put("kart_tok_s", float(sel.tok_per_s.median()),
+            f"esp_compare.csv:{lg} medyan {len(sel)} koşu ({what}); {ESPLOG[lg][1]}", 3)
+    row.put("kart=PC", f"{n_ok}/{len(g)}", f"esp_compare.csv:{lg} match sütunu (tüm koşular)")
 
 
 # --------------------------------------------------------------------------- hat A
 def te_cells(row, draft_tag=None, v3_tag=None, draft_kw=None):
     """test_draft (json_valid, EM, intent, slot_f1) + test_v3 EM hücreleri."""
     r = last(TE, tag=draft_tag, **(draft_kw or {})) if draft_tag else None
+    dts = []
     if r is None:
         for c in ["draft_json_valid", "draft_EM", "draft_intent", "draft_slot_f1"]:
             row.put(c, MISSING)
     else:
-        s = f"{r._file}:{r.tag} (n={int(r.n)})"
+        dts.append(str(r["dtype"]))
+        s = f"{r._file}:{r.tag} (n={int(r.n)}, {r['dtype']})"
         row.put("draft_json_valid", float(r.json_valid), s)
         row.put("draft_EM", float(r.exact_match), s)
         row.put("draft_intent", float(r.intent_acc), s)
@@ -247,7 +272,15 @@ def te_cells(row, draft_tag=None, v3_tag=None, draft_kw=None):
     if r3 is None:
         row.put("v3_EM", MISSING)
     else:
-        row.put("v3_EM", float(r3.exact_match), f"{r3._file}:{r3.tag} (n={int(r3.n)})")
+        dts.append(str(r3["dtype"]))
+        row.put("v3_EM", float(r3.exact_match), f"{r3._file}:{r3.tag} (n={int(r3.n)}, {r3['dtype']})")
+    # format sütunundaki sabit "fp32 ölçüm" etiketi yerine kaynak CSV'nin gerçek dtype'ı
+    dt = "/".join(dict.fromkeys(dts))
+    if dt:
+        if "fp32 ölçüm" in row["format"]:
+            row["format"] = row["format"].replace("fp32 ölçüm", f"{dt} ölçüm")
+        else:
+            row["format"] += f", ölçüm {dt}"
 
 
 A_COLS = ["aşama", "model/yol", "veri", "vocab", "katman", "parametre", "format", "boyut_MiB",
@@ -311,12 +344,13 @@ def build_A():
     fp16_size(8192, 24, r); rows.append(r)
 
     # 11) PTQ ternary (eğitimsiz): qat.csv'de yalnız A2_v16k_L30 için var
-    q = last(qat, kind="ptq", line="A", scale="row", act_quant="int8")
+    q = last(qat, kind="ptq", line="A", scale="row", act_quant="int8", src__contains="A2_v16k_L30")
     r = mk("6 PTQ ternary (eğitimsiz)", "distill/A2_v16k_L30 -> ptq_A2_v16k_L30_row_t2.bin", "v2", 16384, 30,
            "ternary t2 (satır ölçek) + int8 aktivasyon")
     if q is not None:
+        r["format"] += f", ölçüm {q['dtype']}"
         ex = json.loads(q.extra)
-        s = f"qat.csv:kind=ptq,line=A,scale=row,act=int8 (n={int(q.n)})"
+        s = f"qat.csv:kind=ptq,line=A,scale=row,act=int8,src=A2_v16k_L30 (n={int(q.n)}, {q['dtype']})"
         r.put("draft_EM", float(q.value), s)
         r.put("draft_json_valid", float(ex["json_valid"]), s)
         r.put("draft_intent", float(ex["intent_acc"]), s)
@@ -333,9 +367,9 @@ def build_A():
             if cfg in ("fp", "qat"):
                 continue   # fp = distillation satırı, qat = QAT satırları (aşağıda) ile aynı bilgi
             vocab, layers = ptq_shape(name)
-            g0 = g.iloc[0]
+            g0 = g.iloc[-1]
             r = mk(f"6 PTQ {cfg}", g0.src, "v2", vocab, layers,
-                   f"PTQ {g0.weight} ({g0.granularity}), akt={g0.act}, emb={g0.embed}")
+                   f"PTQ {g0.weight} ({g0.granularity}), akt={g0.act}, emb={g0.embed}, ölçüm fp32")
             d = last(g, test_set="test_draft")
             v = last(g, test_set="test_v3")
             if d is not None:
@@ -347,7 +381,7 @@ def build_A():
             if v is not None:
                 r.put("v3_EM", float(v.exact_match), f"ptq_bits.csv:{name}/{cfg}/test_v3 (n={int(v.n)})")
             ptq_size(cfg, vocab, layers, r)
-            if cfg.startswith("t_row"):
+            if cfg == "t_row_a8":   # runt.exe int8 aktivasyonlu; fp32 aktivasyonlu t_row için PC hızı yazılmaz
                 pc_speed(vocab, layers, r, exact_bin="QA_v8k_L24_t2.bin" if (vocab, layers) == (8192, 24) else None)
             rows.append(r)
         note("PTQ int8/int4/ternary satırları ptq_bits.csv'den (kaynak A2_v8k_L24 distill, v2 verisi; fake-quant, "
@@ -355,6 +389,13 @@ def build_A():
              "değeri (int8/int4, embedding da o formatta; int4_g64 ölçek ek yükü dahil değil); ternary için ternary_size.csv dosya boyutu. "
              "ptq_bits.csv'de 'fp' ve 'qat' config satırları tabloda ayrıca gösterilmedi (fp = distillation satırı; "
              "qat satırı ptq_bits.py'de farklı bir QAT checkpoint'ine bağlı olabilir, QAT satırları task_eval'den).")
+        for name in dict.fromkeys(ptq_bits[ptq_bits.line == "A"].name):
+            fp = ptq_bits[(ptq_bits.line == "A") & (ptq_bits.name == name) & (ptq_bits.config == "fp")]
+            d, v = last(fp, test_set="test_draft"), last(fp, test_set="test_v3")
+            if d is not None and v is not None:
+                note(f"PTQ grubunun fp32 tabanı ({name}, ptq_bits.csv config=fp, fp32 ölçüm): draft_EM={float(d.exact_match):.4f}, "
+                     f"v3_EM={float(v.exact_match):.4f}. Tablodaki distillation satırları (task_eval.csv) bf16 ölçülmüş olabilir; "
+                     f"PTQ kaybı bu fp32 tabana göre okunmalı.")
     else:
         rows.append(mk("6 PTQ int8 / int4", "-", "-", "-", "-", "int8 / int4"))
 
@@ -387,13 +428,13 @@ def build_A():
     te_cells(r, "QA4_v8k_L24_e16_constrained__draft", "QA4_v8k_L24_e16_constrained__test3")
     t2_size(8192, 24, r)
     pc_speed(8192, 24, r, exact_bin="QA_v8k_L24_t2.bin")
-    esp_cells("A", r)
+    esp_cells("A", r, grammar_only=True)
     rows.append(r)
-    note("ESP kartı satırı: esp_compare.csv model adı tutmuyor; model kimliği results/esp_compare_lineA_v4_math.log "
-         "adından ve esp_ternary_pc_check_v4model.csv (QA4_v8k_L24_e16_t2.bin) kaydından çıkarıldı. Kalite sütunları "
+    note("ESP kartı satırı: esp_compare.csv model adı tutmuyor; model kimliği en güncel serial log'un tokenizer adından "
+         "(tok_v8k.bin) ve esp_ternary_pc_check_v4model.csv (QA4_v8k_L24_e16_t2.bin) kaydından çıkarıldı. Kalite sütunları "
          "kartta ölçülmedi, PC'deki (kısıtlı) değerle aynı; kart=PC (40/40) aynı çıktı kontrolü, doğruluk ölçümü değil.")
-    note("Hat A kartı log->hat eşlemesi esp_compare*.log içindeki tokenizer adından (tok_v8k.bin = A, tok_lineB.bin = B) "
-         "ve [capture] satırından yapıldı; esp_compare.csv'nin kendisinde hat/model alanı yok.")
+    note("Hat A kartı tok/s: yalnız gramerli (LLM_CASE ... grammar) koşuların medyanı; kart=PC tüm koşular. Log->hat eşlemesi "
+         "firmware/llm_p4/test/out/serial_*.log içindeki 'gomulu tokenizer:' satırından (tok_v8k.bin = A, tok_lineB.bin = B); esp_compare.csv'nin kendisinde hat/model alanı yok.")
 
     for r in rows:
         r.finish()
@@ -408,12 +449,13 @@ B_COLS = ["aşama", "model/yol", "vocab", "katman", "parametre", "format", "boyu
 
 def bpb_cells(row, key, tag2048=None, file2048=None, row2048=None):
     """ctx1024 (ana) anahtarla, ctx2048 tag ya da anahtarla."""
-    r = last(b1024, key=key) if b1024 is not None else None
+    r = last(b1024, key=key, ctx=1024, stride=512) if b1024 is not None else None
     if r is None:
         row.put("bpb_ctx1024", MISSING)
     else:
         row.put("bpb_ctx1024", float(r.bpb), f"lineB_bpb_ctx1024.csv:{r.tag} (ctx={int(r.ctx)}, stride={int(r.stride)})")
-    r2 = row2048 if row2048 is not None else (last(BPB2048, tag=tag2048) if tag2048 else last(BPB2048, key=key))
+    r2 = row2048 if row2048 is not None else (last(BPB2048, tag=tag2048, ctx=2048, stride=1024) if tag2048
+                                      else last(BPB2048, key=key, ctx=2048, stride=1024))
     if r2 is None:
         row.put("bpb_ctx2048", MISSING)
     else:
@@ -432,7 +474,7 @@ def build_B():
     rows = []
     # orijinal base 135M: baseline.csv'de tag=baseline, model=SmolLM2-135M (fp32)
     r = mkB("1 orijinal base", "HuggingFaceTB/SmolLM2-135M", 49152, 30, "fp32 ölçüm / fp16 boyut")
-    bpb_cells(r, "huggingfacetb/smollm2-135m", row2048=last(BPB2048, key="huggingfacetb/smollm2-135m", dtype="fp32"))
+    bpb_cells(r, "huggingfacetb/smollm2-135m", row2048=last(BPB2048, key="huggingfacetb/smollm2-135m", dtype="fp32", ctx=2048, stride=1024))
     fp16_size(49152, 30, r); rows.append(r)
 
     for vsz in (16384, 8192):
@@ -455,7 +497,7 @@ def build_B():
     # ternary QAT: eski 300M ve yeni 1B koşu
     for name, path, key, tag2048 in [
         ("5 ternary QAT (eski, 300M token)", "checkpoints/qat/QB_v8k_L24", "qat/qb_v8k_l24", "qat_QB_v8k_L24"),
-        ("5 ternary QAT (yeni, 1B token ramp)", "checkpoints/qat/QB_v8k_L24_1B_ramp", "qat/qb_v8k_l24_1b_ramp", None),
+        ("5 ternary QAT (yeni, 1B token ramp)", "checkpoints/qat/QB_v8k_L24_1B_ramp", "qat/qb_v8k_l24_1b_ramp", "QB_v8k_L24_1B_ramp_ctx2048"),
     ]:
         r = mkB(name, path, 8192, 24, "ternary t2 + int8 emb, int8 aktivasyon")
         bpb_cells(r, key, tag2048)
@@ -465,7 +507,7 @@ def build_B():
 
     # kart: yalnız yeni 1B model (esp_lineB_pc_check.csv: QB_v8k_L24_1B_ramp_t2.bin)
     r = mkB("6 ESP32-P4 kartı", "QB_v8k_L24_1B_ramp_t2.bin (kartta)", 8192, 24, "ternary t2, kart")
-    bpb_cells(r, "qat/qb_v8k_l24_1b_ramp", row2048=None)
+    bpb_cells(r, "qat/qb_v8k_l24_1b_ramp", "QB_v8k_L24_1B_ramp_ctx2048")
     t2_size(8192, 24, r)
     pc_speed(8192, 24, r, exact_bin="QA_v8k_L24_t2.bin")
     esp_cells("B", r)
@@ -484,14 +526,19 @@ def build_B():
                 continue
             vocab, layers = ptq_shape(name)
             g0 = g.iloc[-1]
-            r = mkB(f"4b PTQ {cfg}", g0.src, vocab, layers, f"PTQ {g0.weight} ({g0.granularity}), akt={g0.act}, emb={g0.embed}")
+            r = mkB(f"4b PTQ {cfg}", g0.src, vocab, layers, f"PTQ {g0.weight} ({g0.granularity}), akt={g0.act}, emb={g0.embed}, ölçüm fp32")
             r.put("bpb_ctx1024", float(g0.bpb), f"ptq_bits.csv:{name}/{cfg} (ctx1024/stride512 varsayımı, CSV'de ctx sütunu yok)")
             ptq_size(cfg, vocab, layers, r)
-            if cfg.startswith("t_row"):
+            if cfg == "t_row_a8":
                 pc_speed(vocab, layers, r, exact_bin="QA_v8k_L24_t2.bin" if (vocab, layers) == (8192, 24) else None)
             extra.append(r)
         i = next(k for k, x in enumerate(rows) if x["aşama"].startswith("5 "))
         rows[i:i] = extra
+        for name in dict.fromkeys(ptq_bits[ptq_bits.line == "B"].name):
+            fp = last(ptq_bits[(ptq_bits.line == "B") & (ptq_bits.name == name) & (ptq_bits.config == "fp")])
+            if fp is not None:
+                note(f"Hat B PTQ grubunun fp32 tabanı ({name}, ptq_bits.csv config=fp): bpb={float(fp.bpb):.4f} "
+                     f"(PTQ satırlarıyla aynı protokol/dtype; distillation satırı ctx2048/ayrı koşu olabilir).")
         note("Hat B PTQ satırları ptq_bits.csv'den; CSV'de ctx/stride sütunu yok, ptq_bits.py docstring'ine göre ctx1024/stride512 kabul edildi (ana sütun).")
     for r in rows:
         r.finish()
@@ -511,18 +558,18 @@ def build_B_sub():
                 ("distill_bpb_ctx1024", f"distill/b_{vk}_l{L}", None),
                 ("qat_bpb_ctx1024", f"qat/qb_{vk}_l{L}", None),
             ]:
-                x = last(b1024, key=key) if b1024 is not None else None
+                x = last(b1024, key=key, ctx=1024, stride=512) if b1024 is not None else None
                 if x is None:
                     r.put(col, MISSING)
                 else:
                     r.put(col, float(x.bpb), f"lineB_bpb_ctx1024.csv:{x.tag}")
             if vsz == 8192 and L == 24:
-                x = last(b1024, key="qat/qb_v8k_l24_1b_ramp") if b1024 is not None else None
+                x = last(b1024, key="qat/qb_v8k_l24_1b_ramp", ctx=1024, stride=512) if b1024 is not None else None
                 if x is not None:
                     r.put("qat1B_bpb_ctx1024", float(x.bpb), f"lineB_bpb_ctx1024.csv:{x.tag}")
             r.setdefault("qat1B_bpb_ctx1024", MISSING)
             for col, key in [("distill_bpb_ctx2048", f"distill/b_{vk}_l{L}"), ("qat_bpb_ctx2048", f"qat/qb_{vk}_l{L}")]:
-                x = last(BPB2048, key=key)
+                x = last(BPB2048, key=key, ctx=2048, stride=1024)
                 if x is None:
                     r.put(col, MISSING)
                 else:

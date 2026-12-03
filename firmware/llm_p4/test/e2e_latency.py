@@ -27,7 +27,12 @@ NOTE = ("Tek saat: send/satir varis zamanlari PC time.time(); sunucu alis zamani
         "serial_to_start=CMD satiri varisi-Enter; prefill/decode kartin STATS'indan turetilir "
         "(prefill=ms-(n_tokens-1)/tok_s*1000, decode=(n_tokens-1)/tok_s*1000); first_token=serial_to_start+prefill; "
         "post_up=sunucu ts-STATS satiri varisi; post_down=REPLY satiri varisi-sunucu ts; total=sunucu ts-Enter "
-        "(ts uygulamadan hemen once atilir, uygulama <1 ms). Seri satir zamanlari ~1-2 ms hassas.")
+        "(ts uygulamadan hemen once atilir, uygulama <1 ms). total/to_reply seri okumadan bagimsizdir. "
+        "Bilesen ayrimi (serial_to_start/post_up/post_down) ~+-30 ms belirsiz: kartin JSON+STATS satirlari (~160 bayt) "
+        "115200 baud'da ~14 ms tel suresi tutar ve kart WiFi POST'una UART aktarimi bitmeden baslar; eski okuma "
+        "(read(4096), timeout 10 ms) satir zamanina ~10-16 ms ekler. prefill/decode, STATS'taki tok_s (%.2f yuvarlama, "
+        "+-0.005 tok/s) uzerinden turetildigi icin ~+-25 ms belirsiz. prefill_ms prefix_len=14 onbellekli degerdir "
+        "(ortak istem oneki KV onbellekte tutulur; prefill yalniz onek disi tokenlari kapsar).")
 
 
 def http_json(url, timeout=5):
@@ -37,12 +42,12 @@ def http_json(url, timeout=5):
 
 class Console:
     def __init__(self, port):
-        self.s = serial.Serial(port, 115200, timeout=0.01)
+        self.s = serial.Serial(port, 115200, timeout=0.001)
         self.buf = b""
         self.lines = []  # (t, satir)
 
     def pump(self):
-        d = self.s.read(4096)
+        d = self.s.read(self.s.in_waiting or 1)
         if d:
             t = time.time()
             self.buf += d
