@@ -121,20 +121,21 @@ def main():
     all_ok = all(r["identical"] for r in rows)
     print(f"yazildi: {args.out}  (hepsi ayni: {all_ok})")
 
-    os.makedirs(args.models_dir, exist_ok=True)
-    shutil.copyfile(args.tokenizer_bin, os.path.join(args.models_dir, "tok_lineB.bin"))
-    with open(os.path.join(args.models_dir, "prompts_lineB.txt"), "w", encoding="ascii", newline="\n") as f:
-        for ids in prompts:
-            f.write(",".join(map(str, ids)) + "\n")
-    with open(args.expected, "w", encoding="utf-8", newline="\n") as f:
-        f.write("# PC referansi (hat B, base, duz prompt): export/c_ref/runt.exe greedy, EOS'ta durur\n")
-        f.write(f"# model={os.path.basename(args.bin)} sha256={C.sha256(args.bin)}\n")
-        f.write(f"# tokenizer={os.path.basename(args.tokenizer_bin)} sha256={C.sha256(args.tokenizer_bin)}\n")
-        f.write(f"# prompts=models/prompts_lineB.txt ({len(prompts)} prompt) n={args.n} eos={eos} stop_eos=1 "
-                f"mod=plain gramer=yok seq_cap={args.seq_cap}\n")
-        f.write(f"# uretim: python firmware/llm_p4/test/check_lineB_pc.py ({stamp})\n")
-        for i, seq in expected:
-            f.write(f"LLM_CASE: {i} plain\nLLM_TOKENS: " + " ".join(map(str, seq)) + "\n")
+    if all_ok:  # kart dosyalari yalniz PC testi tamamen gecince yazilir (bozuk referans uretilmesin)
+        os.makedirs(args.models_dir, exist_ok=True)
+        shutil.copyfile(args.tokenizer_bin, os.path.join(args.models_dir, "tok_lineB.bin"))
+        with open(os.path.join(args.models_dir, "prompts_lineB.txt"), "w", encoding="ascii", newline="\n") as f:
+            for ids in prompts:
+                f.write(",".join(map(str, ids)) + "\n")
+        with open(args.expected, "w", encoding="utf-8", newline="\n") as f:
+            f.write("# PC referansi (hat B, base, duz prompt): export/c_ref/runt.exe greedy, EOS'ta durur\n")
+            f.write(f"# model={os.path.basename(args.bin)} sha256={C.sha256(args.bin)}\n")
+            f.write(f"# tokenizer={os.path.basename(args.tokenizer_bin)} sha256={C.sha256(args.tokenizer_bin)}\n")
+            f.write(f"# prompts=models/prompts_lineB.txt ({len(prompts)} prompt) n={args.n} eos={eos} stop_eos=1 "
+                    f"mod=plain gramer=yok seq_cap={args.seq_cap}\n")
+            f.write(f"# uretim: python firmware/llm_p4/test/check_lineB_pc.py ({stamp})\n")
+            for i, seq in expected:
+                f.write(f"LLM_CASE: {i} plain\nLLM_TOKENS: " + " ".join(map(str, seq)) + "\n")
     with open(os.path.join(HERE, "prompts_lineB_text.txt"), "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(PROMPTS) + "\n")  # eval/compare_ternary_c.py --plain_prompts icin
     with open(args.samples, "w", encoding="utf-8", newline="\n") as f:
@@ -142,8 +143,11 @@ def main():
                 f"EOS (id {eos}) ya da sinirda durur\n# model={os.path.basename(args.bin)}\n")
         for text, ng, txt in samples:
             f.write(f"\n### [{text}] ({ng} token)\n{text}{txt}\n")
-    print(f"kart dosyalari: models/tok_lineB.bin, models/prompts_lineB.txt; beklenen: {args.expected}; "
-          f"ornekler: {args.samples}")
+    if all_ok:
+        print(f"kart dosyalari: models/tok_lineB.bin, models/prompts_lineB.txt; beklenen: {args.expected}; "
+              f"ornekler: {args.samples}")
+    else:
+        print("UYARI: PC testi basarisiz; kart dosyalari (tok_lineB.bin, prompts_lineB.txt, expected_lineB.txt) YAZILMADI")
     return 0 if all_ok else 1
 
 

@@ -18,6 +18,14 @@
 #include <stdint.h>
 #include <string.h>
 
+// Kartta FMA birlestirme (-ffp-contract=off, CONFIG_LLM_STRICT_FP) kapaliysa sonuclar PC'den ayrisir.
+#ifdef ESP_PLATFORM
+#include "sdkconfig.h"
+#if !CONFIG_LLM_STRICT_FP
+#error "llm_math.h: CONFIG_LLM_STRICT_FP kapali; PC ile bit-bit ayni sonuc icin acik olmali (-ffp-contract=off)"
+#endif
+#endif
+
 static inline float llm_pow2i(int n) { // 2^n, n in [-126, 127]
     uint32_t b = (uint32_t)(n + 127) << 23;
     float f;
@@ -26,6 +34,7 @@ static inline float llm_pow2i(int n) { // 2^n, n in [-126, 127]
 }
 
 static inline float llm_expf(float x) {
+    if (x != x) return x; // NaN: (int) donusumu tanimsiz davranis olmasin
     if (x < -87.0f) return 0.0f;
     if (x > 88.0f) x = 88.0f;
     float fn = x * 1.44269504088896341f;
@@ -41,6 +50,8 @@ static inline float llm_expf(float x) {
 
 // sin/cos: Cephes sinf/cosf (|x| < ~8192 icin ~1e-7 mutlak hata; burada |x| <= seq_len*1 rad)
 static inline float llm_sincos_core(float x, int want_cos) {
+    if (x != x) return x; // NaN
+    if (x > 1.0e6f || x < -1.0e6f) return want_cos ? 1.0f : 0.0f; // aralik disi: (int) tasmasi olmasin (RoPE'ta |x| <= seq_len)
     int sign = 1;
     if (x < 0.0f) { x = -x; if (!want_cos) sign = -1; }
     int j = (int)(x * 1.27323954473516f); // x / (pi/4)

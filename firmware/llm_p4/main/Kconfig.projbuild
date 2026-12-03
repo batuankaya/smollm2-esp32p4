@@ -97,6 +97,7 @@ menu "LLM (llama2.c) ayarlari"
             bool "Test seti (PC karsilastirmasi)"
         config LLM_APP_MODE_INTERACTIVE
             bool "Interaktif asistan (konsol + WiFi/HTTP; LLM_GRAMMAR gerekir)"
+            select LLM_GRAMMAR
     endchoice
 
     menu "Interaktif mod ayarlari"

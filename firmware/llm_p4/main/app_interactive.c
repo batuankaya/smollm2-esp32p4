@@ -16,6 +16,9 @@
 #include "sdkconfig.h"
 
 #if CONFIG_LLM_APP_MODE_INTERACTIVE
+#if !CONFIG_LLM_GRAMMAR
+#error "Interaktif mod JSON gramerini gerektirir: menuconfig'te LLM_GRAMMAR'i acin"
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

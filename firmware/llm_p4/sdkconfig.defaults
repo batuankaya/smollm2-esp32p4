@@ -71,3 +71,6 @@ CONFIG_LLM_PROMPT="Once upon a time"
 CONFIG_LLM_STEPS=256
 CONFIG_LLM_TEMPERATURE="0.0"
 CONFIG_LLM_STRICT_FP=y
+# Double islemleri ROM rvfplib yerine libgcc'den (rvfplib IEEE-754 tam uyumlu degil; llm_inv_pow
+# double kullaniyor, RoPE inv_freq PC ile bit bit ayni olmali)
+CONFIG_COMPILER_FLOAT_LIB_FROM_GCCLIB=y

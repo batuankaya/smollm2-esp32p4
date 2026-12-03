@@ -2,7 +2,7 @@
 # model=QB_v8k_L24_1B_ramp_t2.bin sha256=bbdf040b6283e0859bc8eb9c36de15812d3797ae71371397080d4e80de01e402
 # tokenizer=tokenizer.bin sha256=a37966ad41db61984c07ca920a63fa392312a06d39699a040a850138d1cd5a34
 # prompts=models/prompts_lineB.txt (12 prompt) n=64 eos=0 stop_eos=1 mod=plain gramer=yok seq_cap=128
-# uretim: python firmware/llm_p4/test/check_lineB_pc.py (2026-11-27T00:18:40)
+# uretim: python firmware/llm_p4/test/check_lineB_pc.py (2026-12-03T15:45:32)
 LLM_CASE: 0 plain
 LLM_TOKENS: 501 3448 282 4360 314 260 3448 282 260 1770 6704 30 198 198 501 803 5231 3219 282 260 2201 434 281 216 33 32 38 38 28 640 260 3991 282 4360 28 5953 2230 70 28 434 281 260 3197 282 260 3991 282 3824 30 377 2201 434 3261 982 260 3991 282 3824 28 613 434 260 803 3991 282 4360 288 325 3261
 LLM_CASE: 1 plain

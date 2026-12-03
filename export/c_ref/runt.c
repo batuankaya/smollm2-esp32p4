@@ -205,6 +205,7 @@ static void build_transformer(Transformer *t, const char *path) {
     }
     if (memcmp(h + 64, "smx1", 4)) { fprintf(stderr, "v3 header uzantisi (smx1) yok\n"); exit(EXIT_FAILURE); }
     memcpy(&t->rope_theta, h + 68, 4); memcpy(&t->norm_eps, h + 72, 4);
+    if (!(t->rope_theta > 0) || t->rope_theta > 1e20f) { fprintf(stderr, "gecersiz rope_theta\n"); exit(EXIT_FAILURE); }
 
     Config *p = &t->config;
     if (p->dim <= 0 || p->n_heads <= 0 || p->n_kv_heads <= 0 || p->n_layers <= 0 || p->seq_len <= 0

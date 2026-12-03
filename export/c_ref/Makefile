@@ -1,7 +1,9 @@
 # PC referans derlemesi (w64devkit gcc ile test edildi: C:/Users/user/tools/w64devkit/bin)
 # OpenMP yalnizca matmul satirlarini paralel yapar; sonuclari degistirmez.
 CC ?= gcc
-CFLAGS ?= -O2 -std=c11 -Wall -Wextra -fopenmp -ffp-contract=off
+CFLAGS ?= -O2 -std=c11 -Wall -Wextra -fopenmp
+# Komut satirindan CFLAGS verilse bile FMA birlestirme kapali kalir (kart ile bit-bit ayni sonuc)
+override CFLAGS += -ffp-contract=off
 EXE := $(if $(filter Windows_NT,$(OS)),.exe,)
 
 all: run$(EXE) runq$(EXE) runt$(EXE) runt_lut$(EXE) test_ternary_kernel$(EXE)
