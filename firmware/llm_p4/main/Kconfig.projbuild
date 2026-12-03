@@ -338,7 +338,7 @@ menu "LLM (llama2.c) ayarlari"
         help
             PC referansi (x86, FMA yok) ile ayni float sonuclari almak icin
             derleyicinin a*b+c'yi tek fmadd.s komutuna birlestirmesini kapatir.
-            Hizlandirma denemelerinde kapatilabilir; o zaman karsilastirma testi
-            tekrar calistirilmalidir.
+            Kapatilamaz: kart/PC bit-birebirligi icin zorunludur, kapatilirsa
+            llm_math.h derleme hatasi (#error) verir.
 
 endmenu

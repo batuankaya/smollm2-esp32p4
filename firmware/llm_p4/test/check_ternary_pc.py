@@ -234,6 +234,9 @@ def main():
     all_ok = all(r["identical"] for r in rows)
     if args.no_board_files:
         return 0 if all_ok else 1
+    if not all_ok:  # kart dosyalari yalniz PC testi tamamen gecince yazilir (bozuk referans uretilmesin)
+        print("UYARI: PC testi basarisiz; kart dosyalari (models/, beklenen dosya) YAZILMADI")
+        return 1
     # --- kart icin dosyalar ---
     os.makedirs(args.models_dir, exist_ok=True)
     tok_name, gr_name, pr_name = f"tok_{args.tag}.bin", os.path.basename(args.grammar_bin), f"prompts_{args.tag}.txt"

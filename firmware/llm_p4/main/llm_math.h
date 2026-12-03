@@ -24,6 +24,10 @@
 #if !CONFIG_LLM_STRICT_FP
 #error "llm_math.h: CONFIG_LLM_STRICT_FP kapali; PC ile bit-bit ayni sonuc icin acik olmali (-ffp-contract=off)"
 #endif
+// double islemleri rvfplib (ROM) ile yapilirsa IEEE-754 ile birebir olmaz; PC ile ayni sonuc icin GCC kutuphanesi sart
+#if defined(CONFIG_COMPILER_FLOAT_LIB_FROM_RVFPLIB) && CONFIG_COMPILER_FLOAT_LIB_FROM_RVFPLIB
+#error "llm_math.h: CONFIG_COMPILER_FLOAT_LIB_FROM_RVFPLIB acik; double islemleri IEEE olmayan ROM rvfplib'e gider ve PC ile bit-bit ayni sonuc bozulur. CONFIG_COMPILER_FLOAT_LIB_FROM_GCCLIB=y kullan"
+#endif
 #endif
 
 static inline float llm_pow2i(int n) { // 2^n, n in [-126, 127]

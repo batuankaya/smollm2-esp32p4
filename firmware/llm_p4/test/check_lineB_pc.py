@@ -136,14 +136,13 @@ def main():
             f.write(f"# uretim: python firmware/llm_p4/test/check_lineB_pc.py ({stamp})\n")
             for i, seq in expected:
                 f.write(f"LLM_CASE: {i} plain\nLLM_TOKENS: " + " ".join(map(str, seq)) + "\n")
-    with open(os.path.join(HERE, "prompts_lineB_text.txt"), "w", encoding="utf-8", newline="\n") as f:
-        f.write("\n".join(PROMPTS) + "\n")  # eval/compare_ternary_c.py --plain_prompts icin
-    with open(args.samples, "w", encoding="utf-8", newline="\n") as f:
-        f.write(f"# Hat B (base, ternary QAT 8k x 24) PC ornekleri: runt.exe greedy, en fazla {args.n} token, "
-                f"EOS (id {eos}) ya da sinirda durur\n# model={os.path.basename(args.bin)}\n")
-        for text, ng, txt in samples:
-            f.write(f"\n### [{text}] ({ng} token)\n{text}{txt}\n")
-    if all_ok:
+        with open(os.path.join(HERE, "prompts_lineB_text.txt"), "w", encoding="utf-8", newline="\n") as f:
+            f.write("\n".join(PROMPTS) + "\n")  # eval/compare_ternary_c.py --plain_prompts icin
+        with open(args.samples, "w", encoding="utf-8", newline="\n") as f:
+            f.write(f"# Hat B (base, ternary QAT 8k x 24) PC ornekleri: runt.exe greedy, en fazla {args.n} token, "
+                    f"EOS (id {eos}) ya da sinirda durur\n# model={os.path.basename(args.bin)}\n")
+            for text, ng, txt in samples:
+                f.write(f"\n### [{text}] ({ng} token)\n{text}{txt}\n")
         print(f"kart dosyalari: models/tok_lineB.bin, models/prompts_lineB.txt; beklenen: {args.expected}; "
               f"ornekler: {args.samples}")
     else:

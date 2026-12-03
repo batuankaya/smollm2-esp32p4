@@ -654,7 +654,7 @@ static int build_ternary(Transformer *t, const unsigned char *h, size_t size, co
     if (memcmp(h + 64, "smx1", 4)) { fprintf(stderr, "v3 header uzantisi (smx1) yok\n"); return -3; }
     memcpy(&t->rope_theta, h + 68, 4);
     memcpy(&t->norm_eps, h + 72, 4);
-    if (!(t->rope_theta > 0) || t->rope_theta > 1e20f) { fprintf(stderr, "gecersiz rope_theta\n"); return -3; }
+    if (!(t->rope_theta >= 1.0f) || t->rope_theta > 1e20f) { fprintf(stderr, "gecersiz rope_theta\n"); return -3; }
     // Ust sinirlar: bozuk/yanlis bir baslik 32-bit size_t hesaplarini tasirmasin (asagidaki
     // boyutlar ayrica uint64_t ile hesaplanip dosya/tampon boyutuyla karsilastirilir).
     if (p->dim <= 0 || p->n_heads <= 0 || p->n_kv_heads <= 0 || p->n_layers <= 0 || p->seq_len <= 0
