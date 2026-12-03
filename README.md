@@ -116,7 +116,7 @@ python train/pipeline_v4.py --only <asama> --group_qat
 # Hat B ana protokolü (ctx=1024, stride=512) ve tam bağlam protokolü (ctx=2048, stride=1024)
 # Not: İki protokol ayrı sütunlarda raporlanır, birbirinin yerine kullanılmaz.
 python eval/bpb.py --model <hf_id_veya_yol> --dtype fp32 --ctx 1024 --stride 512 --tag <etiket> --out results/lineB_bpb_ctx1024.csv
-python eval/bpb.py --model <hf_id_veya_yol> --dtype fp32 --ctx 2048 --stride 1024 --tag <etiket> --out results/qat_bpb.csv   (QAT modelleri; taban modeller için varsayılan results/baseline.csv)
+python eval/bpb.py --model <hf_id_veya_yol> --dtype fp32 --ctx 2048 --stride 1024 --tag <etiket> --out results/qat_bpb.csv  # taban modeller için --out vermeyin (varsayılan results/baseline.csv)
 
 # Hat A görev değerlendirmesi (normal ve JSON gramer kısıtlı)
 python eval/eval_commands.py --model <ckpt> --tag <etiket>
