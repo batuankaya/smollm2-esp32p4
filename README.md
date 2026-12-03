@@ -62,28 +62,61 @@ python train/sft.py --model HuggingFaceTB/SmolLM2-135M-Instruct \
 # 2) Sözlük küçültme (Hat B base model için --task_weight 0 verilir)
 python train/vocab_reduce.py --src checkpoints/sft/smol135 --vocab_size 16384 \
   --task_data data/commands/v2/train.jsonl --out checkpoints/vocab16384/lineA
+python train/vocab_reduce.py --src HuggingFaceTB/SmolLM2-135M --vocab_size 8192 \
+  --task_weight 0 --out checkpoints/vocab8192/base135
 
 # 3) BI katman budama (calib: commands | wikitext)
 python train/prune.py --src checkpoints/vocab16384/lineA --calib commands --k 6 --strategy bi --name lineA
+python train/prune.py --src checkpoints/vocab8192/base135 --calib wikitext --k 6 --strategy bi --name v8192_base135
 
-# 4) Distillation (tek koşu veya kesintiden devam edebilen kuyruk)
-python train/distill.py --line A --student <ogrenci_ckpt> --teacher <ogretmen_ckpt> --out checkpoints/distill/<ad>
-python train/run_queue.py train/queues/<kuyruk>.json
+# 4) Distillation
+# Hat A (distill.py varsayılanı eski v1 data/commands/train.jsonl olduğu için v2 yolları açıkça verilir)
+python train/distill.py --line A --student <ogrenci_ckpt> --teacher <ogretmen_ckpt> \
+  --train data/commands/v2/train.jsonl --val data/commands/v2/val.jsonl --out checkpoints/distill/<ad>
+python train/run_queue.py train/queues/lineA_v2.json
+
+# Hat B (genel metin akışı + WikiText-2 valid bpb doğrulaması)
+python train/distill.py --line B --student <ogrenci_ckpt> --teacher HuggingFaceTB/SmolLM2-360M \
+  --stream "hf:cosmopedia-v2=0.5,hf:fineweb-edu-dedup=0.5" --seq_len 1024 --max_tokens 100000000 \
+  --out checkpoints/distill/<ad>
+python train/run_queue.py train/queues/lineB_base.json
 
 # 5) Ternary QAT (absmean + STE, int8 aktivasyon; opsiyonel grup ölçeği için --ternary_scale group)
 python train/distill.py --line A --student <distill_ckpt> --teacher <ogretmen_ckpt> \
+  --train data/commands/v2/train.jsonl --val data/commands/v2/val.jsonl \
   --student_transform ternary --out checkpoints/qat/<ad>
 python train/run_queue.py train/queues/qat_lineA.json
+python train/run_queue.py train/queues/qat_lineB.json        # Hat B 100M token QAT (lineB_base sonrası)
+python train/run_queue.py train/queues/qat_lineB_long.json   # Hat B 300M token uzun QAT (8k×24)
+```
 
-# Uçtan uca Hat A v4 hattı (SFT → vocab → BI budama → distill → QAT → değerlendirme)
+**Veri v4 Üretimi ve Uçtan Uca Hat A v4 (`pipeline_v4.py`):**
+`pipeline_v4.py` **Colab A100** için tasarlanmıştır (kesintiden devam edilebilir) ve çalışması için `data/commands/v4/train.jsonl`, `data/commands/v4/val.jsonl` ile `data/commands/dev_v3.jsonl` dosyalarının hazır olması gerekir (`V4_OUT` çıktı kökünü belirler; Colab Drive bağlıysa varsayılan `/content/drive/MyDrive/smollm_esp/lineA_v4`, yerelde `checkpoints/lineA_v4`). Önce `gen_data_v4.py` ile v4 verisi üretilip sonlandırılır:
+
+```bash
+# 1) Birim testi (sahte LLM)
+python train/gen_data_v4.py selftest
+
+# 2) Colab T4 + Ollama (qwen3:14b) üzerinde üretim (kesilirse aynı komut kaldığı yerden sürer)
+python train/gen_data_v4.py gen --n 14000 --out_dir <drive_veya_cikti_klasoru>
+
+# 3) PC'de filtreleme, sızıntı denetimi, gürültü artırımı ve v2 ile birleştirme
+python train/gen_data_v4.py finalize --raw data/commands/v4/raw_v4.jsonl --leak_ref data/commands/test_v3.jsonl
+
+# 4) Uçtan uca Hat A v4 (SFT → vocab 8k/16k → BI budama → distill → QAT → dev_v3/test_v3/draft eval)
+V4_OUT=/content/drive/MyDrive/smollm_esp/lineA_v4 python train/pipeline_v4.py
 python train/pipeline_v4.py --status
+python train/pipeline_v4.py --only <asama> --group_qat
 ```
 
 ### 3.3. Değerlendirme ve Doğrulama
 
 ```bash
 # WikiText-2 bits-per-byte (bpb) ölçümü (QAT modelleri için --dtype fp32)
-python eval/bpb.py --model <hf_id_veya_yol> --dtype fp32 --tag <etiket>
+# Hat B ana protokolü (ctx=1024, stride=512) ve tam bağlam protokolü (ctx=2048, stride=1024)
+# Not: İki protokol ayrı sütunlarda raporlanır, birbirinin yerine kullanılmaz.
+python eval/bpb.py --model <hf_id_veya_yol> --dtype fp32 --ctx 1024 --stride 512 --tag <etiket> --out results/lineB_bpb_ctx1024.csv
+python eval/bpb.py --model <hf_id_veya_yol> --dtype fp32 --ctx 2048 --stride 1024 --tag <etiket> --out results/qat_bpb.csv   (QAT modelleri; taban modeller için varsayılan results/baseline.csv)
 
 # Hat A görev değerlendirmesi (normal ve JSON gramer kısıtlı)
 python eval/eval_commands.py --model <ckpt> --tag <etiket>
@@ -96,16 +129,19 @@ python eval/build_testset.py --src data/commands/test_v3_part1_src.txt data/comm
 python eval/check_leakage.py --test data/commands/test_v3.jsonl
 python eval/eval_testset_all.py --test data/commands/test_v3.jsonl --suffix v3
 
-# PTQ referans ölçümü ve QAT birim testleri
+# PTQ referans ölçümü (Hat A veya Hat B) ve QAT birim testleri
 python eval/qat_ptq.py --line A --src <ckpt>
+python eval/qat_ptq.py --line B --src <ckpt>
 python train/test_qat.py all
 ```
 
 ### 3.4. Dışa Aktarma (Export) ve PC C Çıkarımı
 
+> **Tokenizer Uyarısı:** Sözlük küçültme her hat ve veri seti için farklı token alt kümesi seçtiğinden tek bir ortak `tokenizer.bin` yoktur; her model kendi vocab/hat klasöründeki `checkpoints/export/<vocab>/tokenizer.bin` dosyasıyla eşleştirilmelidir (`checkpoints/export/` altında `vocab16384_lineA`: Hat A v2 16k, `vocab8192_v4`: Hat A v4 8k, `vocab8192_lineB`: Hat B 8k; base ve hat tokenizer'ları birbirinin yerine kullanılamaz).
+
 ```bash
 # Tokenizer ve model dışa aktarma (v0: fp32, v2: Q8_0, v3: satır ölçekli ternary, v4: grup ölçekli ternary)
-python export/export_tokenizer.py --hf <model_klasoru> --out checkpoints/export/tokenizer.bin
+python export/export_tokenizer.py --hf <model_klasoru> --out checkpoints/export/<vocab>/tokenizer.bin
 python export/export_llama2c.py --version 3 --hf <qat_veya_ptq_klasoru> --out checkpoints/export/<ad>_t2.bin
 
 # PC C referans motorlarını derleme (w64devkit ile)
@@ -114,42 +150,49 @@ make -C export/c_ref
 
 # Çekirdek, çıktı eşleşmesi (HF ↔ C), boyut ve hız kontrolleri
 python eval/test_ternary_kernel.py
-python eval/compare_ternary_c.py --hf <klasor> --bin checkpoints/export/<ad>_t2.bin --tokenizer_bin checkpoints/export/tokenizer.bin --constrained
+python eval/compare_ternary_c.py --hf <klasor> --bin checkpoints/export/<ad>_t2.bin --tokenizer_bin checkpoints/export/<vocab>/tokenizer.bin --constrained
 python eval/compare_constrained_c.py --schema train/schema.py --grammar_bin checkpoints/constrained/grammar_v2.bin --test data/commands/test_draft.jsonl
 python eval/ternary_size.py --verify checkpoints/export/<ad>_t2.bin
-python eval/ternary_c_speed.py --pair <q80_bin> <t2_bin> <tokenizer_bin>
+python eval/ternary_c_speed.py --pair <q80_bin> <t2_bin> checkpoints/export/<vocab>/tokenizer.bin
 ```
 
 ### 3.5. ESP-IDF Derleme, Yükleme ve Kart Karşılaştırması
-ESP-IDF v5.5.3+ gereklidir. Çalışma dizini olarak `firmware/llm_p4` kullanılır:
+ESP-IDF v5.5.3+ gereklidir. PC doğrulama ve bellek bütçesi betikleri depo kökünden (`C:\dl_proje`), `idf.py` ve `.\idf.ps1` komutları ise `firmware/llm_p4` içinden çalıştırılır.
+
+> **Windows Yol Sınırı Notu:** `esp_hosted` bileşen önbelleği varsayılan `%LOCALAPPDATA%\Espressif\ComponentManager\Cache\...` altında Windows'un 260 karakter yol sınırını aşıp `Missing kconfig option` / `FileNotFoundError` hatasına yol açabildiğinden, her yeni PowerShell oturumunda `idf.py` çağrılarından önce `$env:IDF_COMPONENT_CACHE_PATH="C:\idfc"` ayarlanmalıdır (`build_t` ve `build_b` bu ayardan etkilenmez).
 
 ```powershell
-# ESP-IDF ortamını yükleme (PowerShell)
+# 1) PC beklenen çıktıları ve bellek bütçesi (depo kökü C:\dl_proje içinden)
+bash firmware/llm_p4/test/make_expected.sh ternary       # Hat A
+python firmware/llm_p4/test/esp_mem_budget.py
+python firmware/llm_p4/test/check_lineB_pc.py             # Hat B (models/tok_lineB.bin, prompts_lineB.txt, expected_lineB.txt)
+python firmware/llm_p4/test/check_interactive_pc.py       # İnteraktif demo (models/bpe_v8k.bin)
+
+# 2) ESP-IDF ortamını yükleme ve firmware klasörüne geçme (PowerShell)
 $env:IDF_TOOLS_PATH="C:\Users\user\.espressif"
+$env:IDF_COMPONENT_CACHE_PATH="C:\idfc"
 . C:\Users\user\esp\esp-idf-v5.5.6\export.ps1
 cd C:\dl_proje\firmware\llm_p4
 
-# 1) PC beklenen çıktısını üretme ve bellek bütçesi kontrolü (kök dizinden)
-bash firmware/llm_p4/test/make_expected.sh ternary
-python firmware/llm_p4/test/esp_mem_budget.py
-
-# 2) Ternary doğrulama/test derlemesi, model bölümünü ve uygulamayı karta yazma
+# 3) Hat A ternary doğrulama derlemesi (build_t), flash ve kart karşılaştırması
 idf.py -B build_t -D SDKCONFIG=sdkconfig.ternary -D "SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.defaults.ternary" build
 idf.py -B build_t -p COMx model-flash
 idf.py -B build_t -p COMx flash
-
-# 3) Kart çıktısını PC referansıyla token-token karşılaştırma
 .\idf.ps1 compare -Port COMx -Expected test\expected_ternary.txt -Timeout 3600
+
+# 4) Hat B serbest metin derlemesi (build_b), flash ve kart karşılaştırması
+idf.py -B build_b -D SDKCONFIG=sdkconfig.lineB -D "SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.defaults.ternary;sdkconfig.defaults.lineB" build
+idf.py -B build_b -p COMx model-flash
+idf.py -B build_b -p COMx flash
+.\idf.ps1 compare -Port COMx -Expected test\expected_lineB.txt -Timeout 3600
 ```
 
 **İnteraktif Asistan ve Wi-Fi Yapılandırması (`build_demo`):**
-Wi-Fi ağ adı (SSID), parola ve hedef sunucu adresi depoda tutulmaz; kullanıcı tarafından `menuconfig` üzerinden git dışı bırakılmış `firmware/llm_p4/sdkconfig.demo` dosyasına yazılır:
+`firmware/llm_p4/sdkconfig.defaults.demo` dosyasında yalnızca yer tutucu bir sunucu adresi bulunur; gerçek hedef sunucu adresi ile Wi-Fi ağ adı (SSID) ve parolası depoda tutulmaz, kullanıcı tarafından `menuconfig` üzerinden git dışı bırakılmış `firmware/llm_p4/sdkconfig.demo` dosyasına yazılır (`firmware/llm_p4` içinde, `$env:IDF_COMPONENT_CACHE_PATH="C:\idfc"` ayarlıyken):
 
 ```powershell
-python firmware/llm_p4/test/check_interactive_pc.py
-$env:IDF_COMPONENT_CACHE_PATH="C:\idfc"
 idf.py -B build_demo -D SDKCONFIG=sdkconfig.demo -D "SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.defaults.ternary;sdkconfig.defaults.demo" menuconfig
-idf.py -B build_demo -D SDKCONFIG=sdkconfig.demo build
+idf.py -B build_demo -D SDKCONFIG=sdkconfig.demo -D "SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.defaults.ternary;sdkconfig.defaults.demo" build
 idf.py -B build_demo -D SDKCONFIG=sdkconfig.demo -p COMx flash monitor
 ```
 
@@ -208,7 +251,7 @@ C:\dl_proje\
 
 ## 6. Git Kuralları
 
-- **Ağırlık, veri ve yerel sırlar git dışıdır:** `data/` ve `checkpoints/` klasörleri, model ağırlık uzantıları (`.safetensors`, `.bin`, `.pt`, `.pth`, `.gguf` vb.) ve kullanıcının yerel Wi-Fi bilgisini tutan `firmware/llm_p4/sdkconfig.demo` dosyası `.gitignore` ile sürüm kontrolü dışında bırakılmıştır.
+- **Ağırlık, veri ve yerel sırlar git dışıdır:** `data/` ve `checkpoints/` klasörleri, model ağırlık uzantıları (`.safetensors`, `.bin`, `.pt`, `.pth`, `.gguf` vb.) ve kullanıcının yerel Wi-Fi bilgisini tutan `firmware/llm_p4/sdkconfig.demo` dosyası (`.gitignore` ve `firmware/llm_p4/.gitignore` ile) sürüm kontrolü dışında bırakılmıştır.
 - **Pre-commit koruması:** `.githooks/pre-commit` kancası; `data/` ve `checkpoints/` altındaki dosyaların, model ağırlık dosyalarının ve boyut sınırını aşan büyük dosyaların yanlışlıkla commit edilmesini engeller.
 - **Yeni bir klonda kancayı etkinleştirme (bir kez çalıştırılır):**
 
