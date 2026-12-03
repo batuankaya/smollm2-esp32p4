@@ -171,6 +171,16 @@ def ptq_size(cfg, vocab, layers, row):
         row.put("boyut_MiB", float(r.total_MB), f"memory_budget.csv:{fmt} {vocab}x{layers} (teorik)", 1)
 
 
+PC_SHAPE_NOTE = ("PC_tok_s şekil eşleşmesi: ternary_c_speed.csv'de yalnız QA_v8k_L24_t2.bin (v8k×24), ptq_A2_v8k_L20_row_t2.bin (v8k×20) "
+                 "ve ptq_A2_v16k_L30_row_t2.bin (v16k×30) ölçülmüş. Başka bir modelin .bin'i ile aynı vocab×katman şekline sahip hücrelere "
+                 "(Hat A #16 ve #18-#21 [#17 kendi .bin: QA_v8k_L24], Hat B PTQ t_row_a8 satırları #10 ve #15, Hat B #16-#18, Hat B adayları alt tablosu #2-#4) bu değer şekil "
+                 "eşleşmesiyle yazıldı; o modellerin kendi .bin'i ayrıca ölçülmedi. Dayanak: hız yalnız şekle bağlı, ağırlık değerlerine "
+                 "değil — export/c_ref/runt.c matmul_ternary iç döngüleri (RUNT_MATMUL=0 ve 1) yalnız n, d ve nb=n/4 ile sınırlı sabit "
+                 "uzunluklu döngüler, ağırlık/aktivasyon değerine bağlı dallanma içermez (yalnız 1 KiB'lık TRIT_LUT'ta değer-bağımlı "
+                 "adres, önbellekte kalır). Bu, kod okumasından çıkarım; ölçülmüş değildir, yani 'varsayım'dır (aynı şekilli farklı "
+                 "ağırlıkla ayrı ölçüm yapılmadı). Kartın llm.c çekirdekleri (TMAC/PIE) bu PC hücrelerinde kullanılmaz.")
+
+
 def pc_speed(vocab, layers, row, fmt="v3_ternary", program="runt", exact_bin=None):
     """ternary_c_speed.csv: model_bin adından (v8k/v16k, L<n>) şekil eşleşmesi; hız yalnızca şekle bağlıdır."""
     sub = tspeed[(tspeed.format == fmt) & (tspeed.program == program)]
@@ -412,6 +422,7 @@ def build_A():
         rows.append(r)
     note("PC tok/s: ternary_c_speed.csv'de yalnız QA_v8k_L24_t2.bin (v2 QAT) var; QA4_* modelleri aynı mimari "
          "(v8k L24, aynı .bin şekli/çekirdek) olduğundan aynı değer şekil eşleşmesiyle yazıldı, final model için ayrı ölçüm yok.")
+    note(PC_SHAPE_NOTE)
     note("Ternary dosya boyutu ternary_size.csv'den (vocab×katman) alındı; QA4_v8k_L24_e16_t2.bin için ayrı boyut satırı yok.")
 
     # 16) kısıtlı çözümleme (gramer), final model
@@ -494,9 +505,9 @@ def build_B():
     bpb_cells(r, "distill/b_v8k_l24", "distill_B_v8k_L24")
     fp16_size(8192, 24, r); rows.append(r)
 
-    # ternary QAT: eski 300M ve yeni 1B koşu
+    # ternary QAT: eski 100M token (qat_queue.csv: tokens_seen=100007936) ve yeni 1B koşu
     for name, path, key, tag2048 in [
-        ("5 ternary QAT (eski, 300M token)", "checkpoints/qat/QB_v8k_L24", "qat/qb_v8k_l24", "qat_QB_v8k_L24"),
+        ("5 ternary QAT (eski, 100M token)", "checkpoints/qat/QB_v8k_L24", "qat/qb_v8k_l24", "qat_QB_v8k_L24"),
         ("5 ternary QAT (yeni, 1B token ramp)", "checkpoints/qat/QB_v8k_L24_1B_ramp", "qat/qb_v8k_l24_1b_ramp", "QB_v8k_L24_1B_ramp_ctx2048"),
     ]:
         r = mkB(name, path, 8192, 24, "ternary t2 + int8 emb, int8 aktivasyon")
@@ -512,7 +523,7 @@ def build_B():
     pc_speed(8192, 24, r, exact_bin="QA_v8k_L24_t2.bin")
     esp_cells("B", r)
     rows.append(r)
-    note("Hat B kartı: eski 300M QB modelinin karta yüklendiğine dair kayıt yok (esp_lineB_pc_check.csv yalnız "
+    note("Hat B kartı: eski 100M token QB modelinin karta yüklendiğine dair kayıt yok (esp_lineB_pc_check.csv yalnız "
          "QB_v8k_L24_1B_ramp_t2.bin); kart satırı yalnız yeni 1B model için. Kart koşusu = esp_compare_lineB_v2.log "
          "(serial_20261127_003449, 12/12); önceki koşu (esp_compare_lineB.log) 6/12 olduğu için seçilmedi.")
     note("Hat B PC tok/s: ternary_c_speed.csv'de hat B .bin'i için ölçüm yok; QA_v8k_L24_t2.bin (aynı v8k L24 şekli) "
@@ -642,7 +653,7 @@ def main():
     t, fo = md_table(B)
     md += [t, "", "Kaynaklar:", "", fo, ""]
     md += ["### Hat B adayları: vocab × katman (hız–kalite eğrisi)", "",
-           "bpb ctx1024 = ana protokol; ctx2048 ayrı protokol. `qat_*` = eski 300M token QAT; `qat1B` = yeni 1B QAT (yalnız 8k × 24). "
+           "bpb ctx1024 = ana protokol; ctx2048 ayrı protokol. `qat_*` = eski 100M token QAT (qat_queue.csv tokens_seen=100007936); `qat1B` = yeni 1B QAT (yalnız 8k × 24). "
            "Boyut = ternary_size.csv v3 .bin; PC tok/s = ternary_c_speed.csv (runt, 1 thread, RUNT_MATMUL=1) şekil eşleşmesiyle: "
            f"yalnız ölçülmüş şekiller dolu, diğerleri `{MISSING}`.", ""]
     t, fo = md_table(S)

@@ -75,7 +75,7 @@ bpb protokolü: ana sütun ctx=1024, stride=512 (lineB_bpb_ctx1024.csv); ctx2048
 | 13 | 4b PTQ int4_g64 | checkpoints/distill/B_v16k_L30/best | 16384 | 30 | 115640640 | PTQ int4 (g64), akt=fp32, emb=fp32, ölçüm fp32 | 62.1 | 1.1255 | ölçülmedi | ölçülmedi | ölçülmedi | ölçülmedi |
 | 14 | 4b PTQ t_row | checkpoints/distill/B_v16k_L30/best | 16384 | 30 | 115640640 | PTQ ternary (row), akt=fp32, emb=fp32, ölçüm fp32 | 35.10 | 5.5828 | ölçülmedi | ölçülmedi | ölçülmedi | ölçülmedi |
 | 15 | 4b PTQ t_row_a8 | checkpoints/distill/B_v16k_L30/best | 16384 | 30 | 115640640 | PTQ ternary (row), akt=int8, emb=fp32, ölçüm fp32 | 35.10 | 5.6158 | ölçülmedi | 48.31 | ölçülmedi | ölçülmedi |
-| 16 | 5 ternary QAT (eski, 300M token) | checkpoints/qat/QB_v8k_L24 | 8192 | 24 | 89681472 | ternary t2 + int8 emb, int8 aktivasyon | 25.36 | 1.4467 | 1.4533 | 67.96 | ölçülmedi | ölçülmedi |
+| 16 | 5 ternary QAT (eski, 100M token) | checkpoints/qat/QB_v8k_L24 | 8192 | 24 | 89681472 | ternary t2 + int8 emb, int8 aktivasyon | 25.36 | 1.4467 | 1.4533 | 67.96 | ölçülmedi | ölçülmedi |
 | 17 | 5 ternary QAT (yeni, 1B token ramp) | checkpoints/qat/QB_v8k_L24_1B_ramp | 8192 | 24 | 89681472 | ternary t2 + int8 emb, int8 aktivasyon | 25.36 | 1.2536 | 1.4917 | 67.96 | ölçülmedi | ölçülmedi |
 | 18 | 6 ESP32-P4 kartı | QB_v8k_L24_1B_ramp_t2.bin (kartta) | 8192 | 24 | 89681472 | ternary t2, kart | 25.36 | 1.2536 | 1.4917 | 67.96 | 2.904 | 12/12 |
 
@@ -102,7 +102,7 @@ Kaynaklar:
 
 ### Hat B adayları: vocab × katman (hız–kalite eğrisi)
 
-bpb ctx1024 = ana protokol; ctx2048 ayrı protokol. `qat_*` = eski 300M token QAT; `qat1B` = yeni 1B QAT (yalnız 8k × 24). Boyut = ternary_size.csv v3 .bin; PC tok/s = ternary_c_speed.csv (runt, 1 thread, RUNT_MATMUL=1) şekil eşleşmesiyle: yalnız ölçülmüş şekiller dolu, diğerleri `ölçülmedi`.
+bpb ctx1024 = ana protokol; ctx2048 ayrı protokol. `qat_*` = eski 100M token QAT (qat_queue.csv tokens_seen=100007936); `qat1B` = yeni 1B QAT (yalnız 8k × 24). Boyut = ternary_size.csv v3 .bin; PC tok/s = ternary_c_speed.csv (runt, 1 thread, RUNT_MATMUL=1) şekil eşleşmesiyle: yalnız ölçülmüş şekiller dolu, diğerleri `ölçülmedi`.
 
 | # | vocab | katman | parametre | distill_bpb_ctx1024 | qat_bpb_ctx1024 | qat1B_bpb_ctx1024 | distill_bpb_ctx2048 | qat_bpb_ctx2048 | boyut_MiB | PC_tok_s |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -181,11 +181,12 @@ all    MAX        NaN                                  n=42      26.0      31.0 
 - PTQ int8/int4/ternary satırları ptq_bits.csv'den (kaynak A2_v8k_L24 distill, v2 verisi; fake-quant, blok ağırlıkları; embedding fp32 bırakılmış). Boyut sütunu bu satırlarda memory_budget.csv TEORİK değeri (int8/int4, embedding da o formatta; int4_g64 ölçek ek yükü dahil değil); ternary için ternary_size.csv dosya boyutu. ptq_bits.csv'de 'fp' ve 'qat' config satırları tabloda ayrıca gösterilmedi (fp = distillation satırı; qat satırı ptq_bits.py'de farklı bir QAT checkpoint'ine bağlı olabilir, QAT satırları task_eval'den).
 - PTQ grubunun fp32 tabanı (A2_v8k_L24, ptq_bits.csv config=fp, fp32 ölçüm): draft_EM=0.9175, v3_EM=0.5964. Tablodaki distillation satırları (task_eval.csv) bf16 ölçülmüş olabilir; PTQ kaybı bu fp32 tabana göre okunmalı.
 - PC tok/s: ternary_c_speed.csv'de yalnız QA_v8k_L24_t2.bin (v2 QAT) var; QA4_* modelleri aynı mimari (v8k L24, aynı .bin şekli/çekirdek) olduğundan aynı değer şekil eşleşmesiyle yazıldı, final model için ayrı ölçüm yok.
+- PC_tok_s şekil eşleşmesi: ternary_c_speed.csv'de yalnız QA_v8k_L24_t2.bin (v8k×24), ptq_A2_v8k_L20_row_t2.bin (v8k×20) ve ptq_A2_v16k_L30_row_t2.bin (v16k×30) ölçülmüş. Başka bir modelin .bin'i ile aynı vocab×katman şekline sahip hücrelere (Hat A #16 ve #18-#21 [#17 kendi .bin: QA_v8k_L24], Hat B PTQ t_row_a8 satırları #10 ve #15, Hat B #16-#18, Hat B adayları alt tablosu #2-#4) bu değer şekil eşleşmesiyle yazıldı; o modellerin kendi .bin'i ayrıca ölçülmedi. Dayanak: hız yalnız şekle bağlı, ağırlık değerlerine değil — export/c_ref/runt.c matmul_ternary iç döngüleri (RUNT_MATMUL=0 ve 1) yalnız n, d ve nb=n/4 ile sınırlı sabit uzunluklu döngüler, ağırlık/aktivasyon değerine bağlı dallanma içermez (yalnız 1 KiB'lık TRIT_LUT'ta değer-bağımlı adres, önbellekte kalır). Bu, kod okumasından çıkarım; ölçülmüş değildir, yani 'varsayım'dır (aynı şekilli farklı ağırlıkla ayrı ölçüm yapılmadı). Kartın llm.c çekirdekleri (TMAC/PIE) bu PC hücrelerinde kullanılmaz.
 - Ternary dosya boyutu ternary_size.csv'den (vocab×katman) alındı; QA4_v8k_L24_e16_t2.bin için ayrı boyut satırı yok.
 - ESP kartı satırı: esp_compare.csv model adı tutmuyor; model kimliği en güncel serial log'un tokenizer adından (tok_v8k.bin) ve esp_ternary_pc_check_v4model.csv (QA4_v8k_L24_e16_t2.bin) kaydından çıkarıldı. Kalite sütunları kartta ölçülmedi, PC'deki (kısıtlı) değerle aynı; kart=PC (40/40) aynı çıktı kontrolü, doğruluk ölçümü değil.
 - Hat A kartı tok/s: yalnız gramerli (LLM_CASE ... grammar) koşuların medyanı; kart=PC tüm koşular. Log->hat eşlemesi firmware/llm_p4/test/out/serial_*.log içindeki 'gomulu tokenizer:' satırından (tok_v8k.bin = A, tok_lineB.bin = B); esp_compare.csv'nin kendisinde hat/model alanı yok.
 - Hat B budama satırı vocab küçültmesiz (49152) base_pruned_L24_bi; v8k+budama (distillation öncesi) için bpb ölçümü yok.
-- Hat B kartı: eski 300M QB modelinin karta yüklendiğine dair kayıt yok (esp_lineB_pc_check.csv yalnız QB_v8k_L24_1B_ramp_t2.bin); kart satırı yalnız yeni 1B model için. Kart koşusu = esp_compare_lineB_v2.log (serial_20261127_003449, 12/12); önceki koşu (esp_compare_lineB.log) 6/12 olduğu için seçilmedi.
+- Hat B kartı: eski 100M token QB modelinin karta yüklendiğine dair kayıt yok (esp_lineB_pc_check.csv yalnız QB_v8k_L24_1B_ramp_t2.bin); kart satırı yalnız yeni 1B model için. Kart koşusu = esp_compare_lineB_v2.log (serial_20261127_003449, 12/12); önceki koşu (esp_compare_lineB.log) 6/12 olduğu için seçilmedi.
 - Hat B PC tok/s: ternary_c_speed.csv'de hat B .bin'i için ölçüm yok; QA_v8k_L24_t2.bin (aynı v8k L24 şekli) şekil eşleşmesiyle yazıldı.
 - Hat B PTQ grubunun fp32 tabanı (B_v8k_L24, ptq_bits.csv config=fp): bpb=1.1681 (PTQ satırlarıyla aynı protokol/dtype; distillation satırı ctx2048/ayrı koşu olabilir).
 - Hat B PTQ grubunun fp32 tabanı (B_v16k_L30, ptq_bits.csv config=fp): bpb=1.0161 (PTQ satırlarıyla aynı protokol/dtype; distillation satırı ctx2048/ayrı koşu olabilir).
@@ -228,7 +229,7 @@ all    MAX        NaN                                  n=42      26.0      31.0 
 - B #13 (4b PTQ int4_g64 / checkpoints/distill/B_v16k_L30/best): bpb_ctx2048, PC_tok_s, kart_tok_s, kart=PC
 - B #14 (4b PTQ t_row / checkpoints/distill/B_v16k_L30/best): bpb_ctx2048, PC_tok_s, kart_tok_s, kart=PC
 - B #15 (4b PTQ t_row_a8 / checkpoints/distill/B_v16k_L30/best): bpb_ctx2048, kart_tok_s, kart=PC
-- B #16 (5 ternary QAT (eski, 300M token) / checkpoints/qat/QB_v8k_L24): kart_tok_s, kart=PC
+- B #16 (5 ternary QAT (eski, 100M token) / checkpoints/qat/QB_v8k_L24): kart_tok_s, kart=PC
 - B #17 (5 ternary QAT (yeni, 1B token ramp) / checkpoints/qat/QB_v8k_L24_1B_ramp): kart_tok_s, kart=PC
 - alt tablo #1 (8192 / 30): qat1B_bpb_ctx1024, PC_tok_s
 - alt tablo #3 (8192 / 20): qat1B_bpb_ctx1024
