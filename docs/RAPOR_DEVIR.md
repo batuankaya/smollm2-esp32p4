@@ -1,5 +1,7 @@
 # Tez tarzı rapor — yeni sohbete devir notu
 
+**Biçim: bitirme tezi** (kapak, onay/etik sayfası, özet–abstract, içindekiler, şekil/tablo listeleri, simge ve kısaltmalar, bölümler, kaynakça, ekler). Üniversitenin (Afyon Kocatepe Üniversitesi) tez yazım kılavuzu varsa kullanıcıdan iste; yoksa standart Türkçe bitirme tezi düzeni.
+
 Amaç: `docs/report_draft.md` (573 satır, 10 bölüm taslağı) temel alınarak tez biçiminde nihai rapor yazmak. Proje bitti; tüm kod, ölçüm ve commit'ler `main`'de.
 
 ## Kaynaklar
