@@ -1,21 +1,21 @@
 <!-- kapak -->
 T.C.
 AFYON KOCATEPE ÜNİVERSİTESİ
-{{FAKÜLTE ADI}}
-{{BÖLÜM ADI}}
+MÜHENDİSLİK FAKÜLTESİ
+BİLGİSAYAR MÜHENDİSLİĞİ BÖLÜMÜ
 
 BİTİRME TEZİ
 
 SmolLM2-135M DİL MODELİNİN SIKIŞTIRILARAK ESP32-P4 MİKRODENETLEYİCİSİNDE ÇEVRİMDIŞI ÇALIŞTIRILMASI
 
-{{AD SOYAD}}
-{{ÖĞRENCİ NO}}
+Batuhan KAYA
+232923023
 
 Danışman
-{{UNVAN AD SOYAD}}
+Dr. Öğr. Üyesi Kerem GENCER
 
 AFYONKARAHİSAR
-{{AY YIL}}
+ARALIK 2026
 <!-- /kapak -->
 
 <!-- pagebreak -->
@@ -23,35 +23,21 @@ AFYONKARAHİSAR
 <!-- ickapak -->
 T.C.
 AFYON KOCATEPE ÜNİVERSİTESİ
-{{FAKÜLTE ADI}}
-{{BÖLÜM ADI}}
+MÜHENDİSLİK FAKÜLTESİ
+BİLGİSAYAR MÜHENDİSLİĞİ BÖLÜMÜ
 
 SmolLM2-135M DİL MODELİNİN SIKIŞTIRILARAK ESP32-P4 MİKRODENETLEYİCİSİNDE ÇEVRİMDIŞI ÇALIŞTIRILMASI
 
-{{AD SOYAD}}
+Batuhan KAYA
 
 BİTİRME TEZİ
 
 Danışman
-{{UNVAN AD SOYAD}}
+Dr. Öğr. Üyesi Kerem GENCER
 
 AFYONKARAHİSAR
-{{AY YIL}}
+ARALIK 2026
 <!-- /ickapak -->
-
-<!-- pagebreak -->
-
-# ONAY SAYFASI {.on}
-
-{{AD SOYAD}} tarafından hazırlanan "SmolLM2-135M Dil Modelinin Sıkıştırılarak ESP32-P4 Mikrodenetleyicisinde Çevrimdışı Çalıştırılması" başlıklı bu çalışma, {{TARİH}} tarihinde yapılan sınav sonucunda oy birliği / oy çokluğu ile {{BÖLÜM ADI}} bitirme tezi olarak kabul edilmiştir.
-
-Danışman: {{UNVAN AD SOYAD}}
-
-| Jüri | Unvan, Ad Soyad | Kurum | İmza |
-|---|---|---|---|
-| Başkan | {{...}} | {{...}} | |
-| Üye | {{...}} | {{...}} | |
-| Üye | {{...}} | {{...}} | |
 
 <!-- pagebreak -->
 
@@ -61,11 +47,9 @@ Bu tezin yazımında bilimsel etik kurallarına uyulduğunu; başkalarının ese
 
 Tezde raporlanan tüm sayısal sonuçlar, proje deposundaki ölçüm betiklerinin `results/` klasörüne yazdığı CSV dosyalarından alınmıştır. Her sayının kaynağı Ek A'da listelenmiştir.
 
-{{Yapay zekâ destekli araçların (kod yazımı, kod denetimi, metin düzenleme) kullanımına ilişkin beyan: üniversitenin ve danışmanın kuralına göre doldurunuz.}}
+Aralık 2026
 
-{{TARİH}}
-
-{{AD SOYAD}}
+Batuhan KAYA
 
 <!-- pagebreak -->
 
@@ -73,11 +57,9 @@ Tezde raporlanan tüm sayısal sonuçlar, proje deposundaki ölçüm betiklerini
 
 Bu çalışmada, hazır bir küçük dil modelinin hangi sıkıştırma adımlarıyla bir mikrodenetleyiciye sığdırılabileceği ve sığdırıldıktan sonra ne kadar doğru ve ne kadar hızlı çalıştığı uçtan uca incelenmiştir. Çalışmanın her aşamasında sonuçların ölçülebilir, yeniden üretilebilir ve kaynağıyla gösterilebilir olmasına özen gösterilmiştir.
 
-{{Teşekkür metni: danışman, aile, destek veren kişi ve kurumlar.}}
+Aralık 2026
 
-{{AY YIL}}
-
-{{AD SOYAD}}
+Batuhan KAYA
 
 <!-- pagebreak -->
 
@@ -85,11 +67,11 @@ Bu çalışmada, hazır bir küçük dil modelinin hangi sıkıştırma adımlar
 
 **SmolLM2-135M DİL MODELİNİN SIKIŞTIRILARAK ESP32-P4 MİKRODENETLEYİCİSİNDE ÇEVRİMDIŞI ÇALIŞTIRILMASI**
 
-{{AD SOYAD}}
+Batuhan KAYA
 
-Afyon Kocatepe Üniversitesi, {{BÖLÜM ADI}}, Bitirme Tezi
+Afyon Kocatepe Üniversitesi, Mühendislik Fakültesi, Bilgisayar Mühendisliği Bölümü, Bitirme Tezi
 
-Danışman: {{UNVAN AD SOYAD}}
+Danışman: Dr. Öğr. Üyesi Kerem GENCER
 
 Bu tezde, 134.5 milyon parametreli SmolLM2-135M dil modeli sıkıştırılarak 32 MiB PSRAM belleğe sahip ESP32-P4 mikrodenetleyicisinde internet bağlantısı olmadan çalıştırılmıştır. Modelin FP16 ağırlıkları 256.634 MiB tuttuğu için karta doğrudan sığmamaktadır. Bu sorunu çözmek için altı aşamalı bir sıkıştırma hattı kurulmuştur: görev odaklı ince ayar (SFT), BPE birleştirme ağacını koruyan sözlük küçültme (49152 → 8192 token), Block Influence ölçütüyle katman budama (30 → 24 katman), 360M parametreli öğretmenden sözlüğe göre yeniden normalize edilmiş bilgi damıtma, satır başı absmean ölçekli ternary (1.58-bit) kuantizasyon farkındalıklı eğitim (QAT) ve 2 bit/trit paketli dışa aktarma. Sonuçta model 25.364 MiB'a indirilmiştir.
 
@@ -105,11 +87,11 @@ ESP32-P4 üzerinde llama2.c tabanlı bir C çıkarım motoru yazılmıştır. Mo
 
 **OFFLINE EXECUTION OF THE SmolLM2-135M LANGUAGE MODEL ON THE ESP32-P4 MICROCONTROLLER THROUGH COMPRESSION**
 
-{{NAME SURNAME}}
+Batuhan KAYA
 
-Afyon Kocatepe University, {{DEPARTMENT}}, Graduation Thesis
+Afyon Kocatepe University, Faculty of Engineering, Department of Computer Engineering, Graduation Thesis
 
-Supervisor: {{TITLE NAME SURNAME}}
+Supervisor: Asst. Prof. Dr. Kerem GENCER
 
 In this thesis, the 134.5-million-parameter SmolLM2-135M language model was compressed and run fully offline on an ESP32-P4 microcontroller with 32 MiB of PSRAM. In FP16 the weights alone take 256.634 MiB, so the model does not fit on the board as is. To make it fit, a six-stage compression pipeline was built: task-oriented supervised fine-tuning (SFT), vocabulary trimming that preserves the BPE merge tree (49,152 → 8,192 tokens), layer pruning by Block Influence (30 → 24 layers), knowledge distillation from a 360M teacher with probabilities renormalized over the reduced vocabulary, ternary (1.58-bit) quantization-aware training (QAT) with per-row absmean scaling, and export with 2 bits per trit. The final model is 25.364 MiB.
 

@@ -2,21 +2,21 @@
 
 **T.C.**<br>
 **AFYON KOCATEPE ÜNİVERSİTESİ**<br>
-**{{FAKÜLTE ADI}}**<br>
-**{{BÖLÜM ADI}}**<br>
+**MÜHENDİSLİK FAKÜLTESİ**<br>
+**BİLGİSAYAR MÜHENDİSLİĞİ BÖLÜMÜ**<br>
 <br>
 **BİTİRME TEZİ**<br>
 <br>
 **SmolLM2-135M DİL MODELİNİN SIKIŞTIRILARAK ESP32-P4 MİKRODENETLEYİCİSİNDE ÇEVRİMDIŞI ÇALIŞTIRILMASI**<br>
 <br>
-**{{AD SOYAD}}**<br>
-**{{ÖĞRENCİ NO}}**<br>
+**Batuhan KAYA**<br>
+**232923023**<br>
 <br>
 **Danışman**<br>
-**{{UNVAN AD SOYAD}}**<br>
+**Dr. Öğr. Üyesi Kerem GENCER**<br>
 <br>
 **AFYONKARAHİSAR**<br>
-**{{AY YIL}}**<br>
+**ARALIK 2026**<br>
 
 </div>
 
@@ -28,38 +28,22 @@
 
 **T.C.**<br>
 **AFYON KOCATEPE ÜNİVERSİTESİ**<br>
-**{{FAKÜLTE ADI}}**<br>
-**{{BÖLÜM ADI}}**<br>
+**MÜHENDİSLİK FAKÜLTESİ**<br>
+**BİLGİSAYAR MÜHENDİSLİĞİ BÖLÜMÜ**<br>
 <br>
 **SmolLM2-135M DİL MODELİNİN SIKIŞTIRILARAK ESP32-P4 MİKRODENETLEYİCİSİNDE ÇEVRİMDIŞI ÇALIŞTIRILMASI**<br>
 <br>
-**{{AD SOYAD}}**<br>
+**Batuhan KAYA**<br>
 <br>
 **BİTİRME TEZİ**<br>
 <br>
 **Danışman**<br>
-**{{UNVAN AD SOYAD}}**<br>
+**Dr. Öğr. Üyesi Kerem GENCER**<br>
 <br>
 **AFYONKARAHİSAR**<br>
-**{{AY YIL}}**<br>
+**ARALIK 2026**<br>
 
 </div>
-
-
----
-
-
-# ONAY SAYFASI
-
-{{AD SOYAD}} tarafından hazırlanan "SmolLM2-135M Dil Modelinin Sıkıştırılarak ESP32-P4 Mikrodenetleyicisinde Çevrimdışı Çalıştırılması" başlıklı bu çalışma, {{TARİH}} tarihinde yapılan sınav sonucunda oy birliği / oy çokluğu ile {{BÖLÜM ADI}} bitirme tezi olarak kabul edilmiştir.
-
-Danışman: {{UNVAN AD SOYAD}}
-
-| Jüri | Unvan, Ad Soyad | Kurum | İmza |
-|---|---|---|---|
-| Başkan | {{...}} | {{...}} | |
-| Üye | {{...}} | {{...}} | |
-| Üye | {{...}} | {{...}} | |
 
 
 ---
@@ -71,11 +55,9 @@ Bu tezin yazımında bilimsel etik kurallarına uyulduğunu; başkalarının ese
 
 Tezde raporlanan tüm sayısal sonuçlar, proje deposundaki ölçüm betiklerinin `results/` klasörüne yazdığı CSV dosyalarından alınmıştır. Her sayının kaynağı Ek A'da listelenmiştir.
 
-{{Yapay zekâ destekli araçların (kod yazımı, kod denetimi, metin düzenleme) kullanımına ilişkin beyan: üniversitenin ve danışmanın kuralına göre doldurunuz.}}
+Aralık 2026
 
-{{TARİH}}
-
-{{AD SOYAD}}
+Batuhan KAYA
 
 
 ---
@@ -85,11 +67,9 @@ Tezde raporlanan tüm sayısal sonuçlar, proje deposundaki ölçüm betiklerini
 
 Bu çalışmada, hazır bir küçük dil modelinin hangi sıkıştırma adımlarıyla bir mikrodenetleyiciye sığdırılabileceği ve sığdırıldıktan sonra ne kadar doğru ve ne kadar hızlı çalıştığı uçtan uca incelenmiştir. Çalışmanın her aşamasında sonuçların ölçülebilir, yeniden üretilebilir ve kaynağıyla gösterilebilir olmasına özen gösterilmiştir.
 
-{{Teşekkür metni: danışman, aile, destek veren kişi ve kurumlar.}}
+Aralık 2026
 
-{{AY YIL}}
-
-{{AD SOYAD}}
+Batuhan KAYA
 
 
 ---
@@ -99,11 +79,11 @@ Bu çalışmada, hazır bir küçük dil modelinin hangi sıkıştırma adımlar
 
 **SmolLM2-135M DİL MODELİNİN SIKIŞTIRILARAK ESP32-P4 MİKRODENETLEYİCİSİNDE ÇEVRİMDIŞI ÇALIŞTIRILMASI**
 
-{{AD SOYAD}}
+Batuhan KAYA
 
-Afyon Kocatepe Üniversitesi, {{BÖLÜM ADI}}, Bitirme Tezi
+Afyon Kocatepe Üniversitesi, Mühendislik Fakültesi, Bilgisayar Mühendisliği Bölümü, Bitirme Tezi
 
-Danışman: {{UNVAN AD SOYAD}}
+Danışman: Dr. Öğr. Üyesi Kerem GENCER
 
 Bu tezde, 134.5 milyon parametreli SmolLM2-135M dil modeli sıkıştırılarak 32 MiB PSRAM belleğe sahip ESP32-P4 mikrodenetleyicisinde internet bağlantısı olmadan çalıştırılmıştır. Modelin FP16 ağırlıkları 256.634 MiB tuttuğu için karta doğrudan sığmamaktadır. Bu sorunu çözmek için altı aşamalı bir sıkıştırma hattı kurulmuştur: görev odaklı ince ayar (SFT), BPE birleştirme ağacını koruyan sözlük küçültme (49152 → 8192 token), Block Influence ölçütüyle katman budama (30 → 24 katman), 360M parametreli öğretmenden sözlüğe göre yeniden normalize edilmiş bilgi damıtma, satır başı absmean ölçekli ternary (1.58-bit) kuantizasyon farkındalıklı eğitim (QAT) ve 2 bit/trit paketli dışa aktarma. Sonuçta model 25.364 MiB'a indirilmiştir.
 
@@ -121,11 +101,11 @@ ESP32-P4 üzerinde llama2.c tabanlı bir C çıkarım motoru yazılmıştır. Mo
 
 **OFFLINE EXECUTION OF THE SmolLM2-135M LANGUAGE MODEL ON THE ESP32-P4 MICROCONTROLLER THROUGH COMPRESSION**
 
-{{NAME SURNAME}}
+Batuhan KAYA
 
-Afyon Kocatepe University, {{DEPARTMENT}}, Graduation Thesis
+Afyon Kocatepe University, Faculty of Engineering, Department of Computer Engineering, Graduation Thesis
 
-Supervisor: {{TITLE NAME SURNAME}}
+Supervisor: Asst. Prof. Dr. Kerem GENCER
 
 In this thesis, the 134.5-million-parameter SmolLM2-135M language model was compressed and run fully offline on an ESP32-P4 microcontroller with 32 MiB of PSRAM. In FP16 the weights alone take 256.634 MiB, so the model does not fit on the board as is. To make it fit, a six-stage compression pipeline was built: task-oriented supervised fine-tuning (SFT), vocabulary trimming that preserves the BPE merge tree (49,152 → 8,192 tokens), layer pruning by Block Influence (30 → 24 layers), knowledge distillation from a 360M teacher with probabilities renormalized over the reduced vocabulary, ternary (1.58-bit) quantization-aware training (QAT) with per-row absmean scaling, and export with 2 bits per trit. The final model is 25.364 MiB.
 
@@ -216,7 +196,6 @@ A C inference engine based on llama2.c was written for the ESP32-P4. Using PIE S
     - B.5 Kart hızı (kart_tok_s) notu
   - Ek C. Final Modellerin Hiperparametreleri
   - Ek D. Ölçüm Notları
-- ÖZGEÇMİŞ
 
 
 ---
@@ -1381,11 +1360,3 @@ Kart satırlarının kalite sütunları HF değil, karttaki `.bin`'in (int8 göm
 **D.5 Kart hızının değerleri.** Denetim döneminde Hat A için iki kart koşusu vardır: `serial_20261203_155105.log` (`esp_compare.csv`, satır 186–225) ve `serial_20261203_165346.log` (satır 226–265); ikisi de 40/40 eşleşmiştir. Metinde geçen 2.885 tok/s, ilk koşunun 40 denemesinin (20 düz + 20 gramerli) medyanıdır. Ana tablo, tüm denemeleri eşleşen en yeni koşuyu kullanır: bu koşunun gramerli 20 denemesinin medyanı 2.8785 tok/s (tabloda 2.878), gramersiz 20 denemesinin medyanı 2.89 tok/s, 40 denemenin medyanı 2.8855 tok/s'dir. İlk koşunun gramerli medyanı da 2.8785'tir. Koşu saatleri (yerel 15:51 ve 16:53) iki denetim düzeltmesi commit'inin (`95c9d55` 16:06, `f13c2fa` 17:08) zamanlarıyla karşılaştırıldığında, ilk koşu birinci düzeltmeden önce, ikinci koşu iki düzeltme arasında yapılmıştır; hangi derlemenin karta yüklendiği ise log'da yazmaz. 2026-12-18'de kart güncel kaynaktan derlenen donanım yazılımıyla yeniden yüklenmiş ve final model 40/40 eşleşmiştir (`serial_20261218_035658.log`, satır 330–369): gramerli medyan 2.8785, gramersiz 2.89, 40 koşu medyanı 2.886 tok/s. Gramerli ve gramersiz medyanlar 2026-12-03 koşusuyla aynıdır (o koşunun 40 koşu medyanı 2.8855); ana tablo bu en yeni koşuyu kullanır.
 
 **D.6 Gizlilik.** Wi-Fi ağ adı ve parolası tezde ve ölçüm kayıtlarında yer almaz.
-
-
----
-
-
-# ÖZGEÇMİŞ
-
-{{Ad Soyad, doğum yeri ve yılı, eğitim bilgileri, iletişim adresi (üniversite kılavuzuna göre).}}

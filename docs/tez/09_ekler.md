@@ -218,9 +218,3 @@ Kart satırlarının kalite sütunları HF değil, karttaki `.bin`'in (int8 göm
 **D.5 Kart hızının değerleri.** Denetim döneminde Hat A için iki kart koşusu vardır: `serial_20261203_155105.log` (`esp_compare.csv`, satır 186–225) ve `serial_20261203_165346.log` (satır 226–265); ikisi de 40/40 eşleşmiştir. Metinde geçen 2.885 tok/s, ilk koşunun 40 denemesinin (20 düz + 20 gramerli) medyanıdır. Ana tablo, tüm denemeleri eşleşen en yeni koşuyu kullanır: bu koşunun gramerli 20 denemesinin medyanı 2.8785 tok/s (tabloda 2.878), gramersiz 20 denemesinin medyanı 2.89 tok/s, 40 denemenin medyanı 2.8855 tok/s'dir. İlk koşunun gramerli medyanı da 2.8785'tir. Koşu saatleri (yerel 15:51 ve 16:53) iki denetim düzeltmesi commit'inin (`95c9d55` 16:06, `f13c2fa` 17:08) zamanlarıyla karşılaştırıldığında, ilk koşu birinci düzeltmeden önce, ikinci koşu iki düzeltme arasında yapılmıştır; hangi derlemenin karta yüklendiği ise log'da yazmaz. 2026-12-18'de kart güncel kaynaktan derlenen donanım yazılımıyla yeniden yüklenmiş ve final model 40/40 eşleşmiştir (`serial_20261218_035658.log`, satır 330–369): gramerli medyan 2.8785, gramersiz 2.89, 40 koşu medyanı 2.886 tok/s. Gramerli ve gramersiz medyanlar 2026-12-03 koşusuyla aynıdır (o koşunun 40 koşu medyanı 2.8855); ana tablo bu en yeni koşuyu kullanır.
 
 **D.6 Gizlilik.** Wi-Fi ağ adı ve parolası tezde ve ölçüm kayıtlarında yer almaz.
-
-<!-- pagebreak -->
-
-# ÖZGEÇMİŞ {.on}
-
-{{Ad Soyad, doğum yeri ve yılı, eğitim bilgileri, iletişim adresi (üniversite kılavuzuna göre).}}
