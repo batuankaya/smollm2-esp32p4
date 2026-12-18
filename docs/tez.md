@@ -107,9 +107,9 @@ Danışman: {{UNVAN AD SOYAD}}
 
 Bu tezde, 134.5 milyon parametreli SmolLM2-135M dil modeli sıkıştırılarak 32 MiB PSRAM belleğe sahip ESP32-P4 mikrodenetleyicisinde internet bağlantısı olmadan çalıştırılmıştır. Modelin FP16 ağırlıkları 256.634 MiB tuttuğu için karta doğrudan sığmamaktadır. Bu sorunu çözmek için altı aşamalı bir sıkıştırma hattı kurulmuştur: görev odaklı ince ayar (SFT), BPE birleştirme ağacını koruyan sözlük küçültme (49152 → 8192 token), Block Influence ölçütüyle katman budama (30 → 24 katman), 360M parametreli öğretmenden sözlüğe göre yeniden normalize edilmiş bilgi damıtma, satır başı absmean ölçekli ternary (1.58-bit) kuantizasyon farkındalıklı eğitim (QAT) ve 2 bit/trit paketli dışa aktarma. Sonuçta model 25.364 MiB'a indirilmiştir.
 
-Çalışmada iki hat izlenmiştir. Hat A'da model, doğal dildeki akıllı ev komutlarını şemaya uygun JSON'a çevirir. Final model, eğitim ve seçimde kullanılmayan test_v3 kümesinde (n = 223) 0.8565 tam eşleşme oranına ulaşmıştır. Şemadan üretilen bayt düzeyinde bir sonlu otomatla kısıtlı çözümleme yapıldığında tüm değerlendirme kümelerinde şemaya uygunluk oranı 1.0000 olmuştur. Hat B'de görev ince ayarı yapılmamış temel model aynı yöntemle sıkıştırılmıştır. Bu modelin WikiText-2 test kümesindeki bits-per-byte değeri, 1 milyar tokenlık kademeli QAT ile 1.2536 olarak ölçülmüştür (bağlam 1024). Orijinal modelin aynı protokoldeki değeri 0.9151'dir.
+Çalışmada iki hat izlenmiştir. Hat A'da model, doğal dildeki akıllı ev komutlarını şemaya uygun JSON'a çevirir. Final model, eğitim ve model seçiminde kullanılmayan test_v3 kümesinde (n = 223) 0.8565 tam eşleşme oranına ulaşmıştır; kartta çalışan int8 gömmeli dosya, kartla birebir aynı çıktıyı veren PC C motorunda gramerli kipte 0.8520 almıştır. Şemadan üretilen bayt düzeyinde bir sonlu otomatla kısıtlı çözümleme yapıldığında final modelde değerlendirilen kümelerin tamamında şemaya uygunluk oranı 1.0000 ölçülmüştür. Hat B'de görev ince ayarı yapılmamış temel model aynı yöntemle sıkıştırılmıştır. Bu modelin WikiText-2 test kümesindeki bits-per-byte değeri, 1 milyar tokenlık kademeli QAT ile 1.2536 olarak ölçülmüştür (bağlam 1024). Orijinal modelin aynı protokoldeki değeri 0.9151'dir.
 
-ESP32-P4 üzerinde llama2.c tabanlı bir C çıkarım motoru yazılmıştır. Motor; PIE SIMD komutları, iki çekirdekli paralel çalışma ve sabit önek KV önbelleği kullanır ve 2.885 token/s hıza ulaşmıştır. Kayan nokta fonksiyonlarındaki platform farkları deterministik bir matematik kütüphanesiyle giderilmiş, böylece kart çıktıları PC referansıyla token düzeyinde birebir eşleşmiştir (Hat A 40/40, Hat B 12/12). Model, Wi-Fi ve HTTP üzerinden Three.js tabanlı bir 3B akıllı ev demosuna bağlanmıştır. Bu demoda 42 denemenin 42'sinde doğru JSON üretilmiş ve uçtan uca medyan süre 10131.25 ms olarak ölçülmüştür. Bu sürenin büyük kısmını modelin çıktı üretmesi oluşturmaktadır.
+ESP32-P4 üzerinde llama2.c tabanlı bir C çıkarım motoru yazılmıştır. Motor; PIE SIMD komutları, iki çekirdekli paralel çalışma ve sabit önek KV önbelleği kullanır ve gramerli kipte 2.878 token/s hıza ulaşmıştır. Kayan nokta fonksiyonlarındaki platform farkları deterministik bir matematik kütüphanesiyle giderilmiş, böylece kart çıktıları PC referansıyla token düzeyinde birebir eşleşmiştir (Hat A 40/40, Hat B 12/12). Model, Wi-Fi ve HTTP üzerinden Three.js tabanlı bir 3B akıllı ev demosuna bağlanmıştır. Bu demoda seçilmiş 14 komutun üçer tekrarında (42 deneme) 42 doğru JSON üretilmiş ve uçtan uca medyan süre 10131.25 ms olarak ölçülmüştür. Gecikmenin büyük kısmı modelin çıktı üretmesinden gelmektedir.
 
 **Anahtar kelimeler:** Küçük dil modeli, model sıkıştırma, ternary kuantizasyon, bilgi damıtma, katman budama, kısıtlı çözümleme, ESP32-P4, gömülü yapay zekâ.
 
@@ -129,9 +129,9 @@ Supervisor: {{TITLE NAME SURNAME}}
 
 In this thesis, the 134.5-million-parameter SmolLM2-135M language model was compressed and run fully offline on an ESP32-P4 microcontroller with 32 MiB of PSRAM. In FP16 the weights alone take 256.634 MiB, so the model does not fit on the board as is. To make it fit, a six-stage compression pipeline was built: task-oriented supervised fine-tuning (SFT), vocabulary trimming that preserves the BPE merge tree (49,152 → 8,192 tokens), layer pruning by Block Influence (30 → 24 layers), knowledge distillation from a 360M teacher with probabilities renormalized over the reduced vocabulary, ternary (1.58-bit) quantization-aware training (QAT) with per-row absmean scaling, and export with 2 bits per trit. The final model is 25.364 MiB.
 
-The work follows two lines. In Line A, the model translates natural-language smart-home commands into schema-valid JSON. On the held-out test_v3 set (n = 223), which was used neither for training nor for model selection, the final model reaches an exact-match score of 0.8565. With constrained decoding through a byte-level automaton generated from the schema, schema validity is 1.0000 on every evaluation set. In Line B, the base model without task fine-tuning is compressed in the same way. With 1 billion tokens of ramped QAT it reaches 1.2536 bits per byte on WikiText-2 test (context 1024). The original model scores 0.9151 under the same protocol.
+The work follows two lines. In Line A, the model translates natural-language smart-home commands into schema-valid JSON. On the held-out test_v3 set (n = 223), which was used neither for training nor for model selection, the final model reaches an exact-match score of 0.8565; the int8-embedding file that runs on the board scores 0.8520 with grammar on the PC C engine, whose output matches the board token for token. With constrained decoding through a byte-level automaton generated from the schema, schema validity measured 1.0000 on every set evaluated for the final model. In Line B, the base model without task fine-tuning is compressed in the same way. With 1 billion tokens of ramped QAT it reaches 1.2536 bits per byte on WikiText-2 test (context 1024). The original model scores 0.9151 under the same protocol.
 
-A C inference engine based on llama2.c was written for the ESP32-P4. Using PIE SIMD instructions, both CPU cores and a fixed-prefix KV cache, it reaches 2.885 tokens/s. Platform differences in floating-point library functions were removed with a deterministic math library, so the board's output matches the PC reference token for token (Line A 40/40, Line B 12/12). The model is connected over Wi-Fi and HTTP to a Three.js 3D smart-home demo. In the demo, 42 out of 42 commands produced the correct JSON, with a median end-to-end time of 10,131.25 ms. Most of that time is spent on generation by the model itself.
+A C inference engine based on llama2.c was written for the ESP32-P4. Using PIE SIMD instructions, both CPU cores and a fixed-prefix KV cache, it reaches 2.878 tokens/s with grammar enabled. Platform differences in floating-point library functions were removed with a deterministic math library, so the board's output matches the PC reference token for token (Line A 40/40, Line B 12/12). The model is connected over Wi-Fi and HTTP to a Three.js 3D smart-home demo. In the demo, three repetitions of 14 selected commands (42 trials) all produced the correct JSON, with a median end-to-end time of 10,131.25 ms. Most of the latency comes from generation by the model itself.
 
 **Keywords:** Small language model, model compression, ternary quantization, knowledge distillation, layer pruning, constrained decoding, ESP32-P4, embedded AI.
 
@@ -213,6 +213,7 @@ A C inference engine based on llama2.c was written for the ESP32-P4. Using PIE S
     - B.2 Hat B tam tablosu
     - B.3 Hat B vocab × katman alt tablosu
     - B.4 PC hızı (PC_tok_s) notu
+    - B.5 Kart hızı (kart_tok_s) notu
   - Ek C. Final Modellerin Hiperparametreleri
   - Ek D. Ölçüm Notları
 - ÖZGEÇMİŞ
@@ -226,7 +227,7 @@ A C inference engine based on llama2.c was written for the ESP32-P4. Using PIE S
 - **Şekil 3.1.** Sıkıştırma ve dağıtım hattı.
 - **Şekil 5.1.** Hat A'da test_v3 (n = 223) tam eşleşme oranının sıkıştırma aşamalarına göre değişimi.
 - **Şekil 5.2.** Hat B'de altı vocab × katman mimarisi için FP damıtma ve ternary QAT bpb değerleri (ctx 1024 / stride 512).
-- **Şekil 5.3.** ESP32-P4 kartında Hat A çıkarım hızının optimizasyon adımlarına göre değişimi (her çubuk 40 koşunun medyanı, tüm adımlarda kart = PC 40/40).
+- **Şekil 5.3.** ESP32-P4 kartında Hat A çıkarım hızının optimizasyon adımlarına göre değişimi (her çubuk 40 koşunun medyanı, tüm adımlarda kart = PC 40/40; ilk iki adım eski v2 modeliyle yapılmıştır, kontrollü ablasyon değildir).
 - **Şekil 5.4.** Uçtan uca sürenin bileşenleri (medyan, n = 42).
 
 
@@ -241,14 +242,16 @@ A C inference engine based on llama2.c was written for the ESP32-P4. Using PIE S
 - **Tablo 5.2.** Hat B ana karşılaştırması (özet görünüm).
 - **Tablo 5.3.** Hat A'da PTQ bit genişliği ile ternary QAT'ın karşılaştırılması (`A2_v8k_L24`).
 - **Tablo 5.4.** Hat B'de PTQ bit genişliği ile ternary QAT'ın karşılaştırılması (WikiText-2 test, ctx 1024 / stride 512).
-- **Tablo 5.5.** v4 ternary QAT adaylarının test_v3 sonuçları (normal çözümleme, n = 223).
+- **Tablo 5.5.** v4 ternary QAT adaylarının dev_v3 (n = 200) ve test_v3 (n = 223) sonuçları (normal çözümleme).
 - **Tablo 5.6.** Tüm Hat B adaylarının WikiText-2 test bpb değerleri (ctx 1024 / stride 512).
 - **Tablo 5.7.** Hat B adaylarının vocab × katman hız–kalite karşılaştırması.
 - **Tablo 5.8.** Ternary v3 adaylarının boyutu ve 32 MiB PSRAM'e sığma durumu (seq_len = 128).
-- **Tablo 5.9.** PC host derlemesi ile PC referansının eşleşme testleri (2026-12-03).
-- **Tablo 5.10.** Kart üzerinde 1 ve 2 çekirdek ile TMAC ve PIE karşılaştırması.
-- **Tablo 5.11.** ESP32-P4 uçtan uca gecikme özeti (14 komut × 3 tekrar, n = 42).
-- **Tablo 6.1.** PFor ile bu tezin karşılaştırılması.
+- **Tablo 5.9.** Final `.bin` dosyasının PC C motorundaki görev kalitesi (int8 gömme, 64 token sınırı).
+- **Tablo 5.10.** PC host derlemesi ile PC referansının eşleşme testleri (2026-12-03).
+- **Tablo 5.11.** Kart üzerinde 1 ve 2 çekirdek ile TMAC ve PIE karşılaştırması.
+- **Tablo 5.12.** ESP32-P4 uçtan uca gecikme özeti (14 komut × 3 tekrar, n = 42).
+- **Tablo 6.1.** Hat A ve Hat B'nin ana aşamalardaki özet değerleri.
+- **Tablo 6.2.** PFor ile bu tezin karşılaştırılması.
 - **Tablo B.1.** Hat A: komut → JSON ana karşılaştırma (tam).
 - **Tablo B.2.** Hat B: genel metin ana karşılaştırma (tam).
 - **Tablo B.3.** Hat B adayları: vocab × katman hız–kalite alt tablosu (tam).
@@ -333,9 +336,9 @@ Tezin başlıca katkıları şunlardır:
 
 1. **Uçtan uca sıkıştırma hattı:** SFT, BPE birleştirme ağacını koruyan sözlük küçültme, Block Influence ile katman budama, küçültülmüş sözlüğe göre yeniden normalize edilen bilgi damıtma ve ternary QAT adımları tek bir hatta birleştirilmiştir. Model 256.634 MiB'tan 25.364 MiB'a indirilmiştir.
 2. **PTQ ile QAT'ın aynı model üzerinde karşılaştırılması:** int8, int4 ve ternary eğitimsiz kuantizasyon aynı checkpoint üzerinde ölçülmüştür. Ternary PTQ'nun her iki hatta tamamen çöktüğü, QAT'ın ise kaliteyi büyük ölçüde geri kazandırdığı gösterilmiştir.
-3. **ESP32-P4 çıkarım motoru:** llama2.c tabanlı bir C motoru yazılmıştır. Motorda LUT4, TMAC ve PIE SIMD olmak üzere üç eşdeğer ternary çekirdek, iki çekirdekli paralel çalışma ve sabit önek KV önbelleği bulunur. Hız 1.561 tok/s'den 2.885 tok/s'ye çıkarılmıştır.
+3. **ESP32-P4 çıkarım motoru:** llama2.c tabanlı bir C motoru yazılmıştır. Motorda LUT4, TMAC ve PIE SIMD olmak üzere üç eşdeğer ternary çekirdek, iki çekirdekli paralel çalışma ve sabit önek KV önbelleği bulunur. Hız 1.561 tok/s'den gramerli kipte 2.878 tok/s'ye çıkarılmıştır (adımlar arasında model de değişmiştir, Bölüm 5.8).
 4. **Kart ile PC'nin token düzeyinde birebir eşleşmesi:** Platformlar arası `libm` farkları deterministik bir matematik başlığıyla giderilmiş ve kart çıktısı PC referansıyla birebir eşlenmiştir.
-5. **Şema garantili çıktı:** Şemadan otomatik üretilen bayt düzeyinde bir DFA ile kısıtlı çözümleme yapılarak tüm kümelerde şemaya uygunluk 1.0000 olmuştur.
+5. **Şemaya uygun çıktı:** Şemadan otomatik üretilen bayt düzeyinde bir DFA ile kısıtlı çözümleme yapılmış, final modelde değerlendirilen kümelerin tamamında şemaya uygunluk 1.0000 ölçülmüştür.
 6. **Uçtan uca demo ve gecikme ölçümü:** Model Wi-Fi ve HTTP üzerinden 3B akıllı ev arayüzüne bağlanmış, gecikme tek saat yaklaşımıyla bileşenlerine ayrılarak ölçülmüştür.
 
 ## 1.4 Tezin Düzeni
@@ -376,7 +379,7 @@ Küçük dil modellerinde gömme ve çıkış matrisleri toplam parametrenin bü
 
 ## 2.7 Kısıtlı Çözümleme
 
-Kısıtlı çözümleme (constrained decoding), her üretim adımında biçimsel bir gramere veya sonlu durum makinesine göre geçersiz tokenların logit'lerini −∞ yapar. Böylece çıktının sözdizimi ve şemaya uygunluğu garanti edilir. Outlines [12], sözlük indeksleme ile düşük ek yükte sonlu otomat yönlendirmesi sunar. GCD [13], ince ayar gerektirmeden girdiye bağımlı gramerlerle yapılandırılmış çıktı üretir. `llama.cpp` ise yerel C/C++ çıkarımında GBNF gramerleriyle örneklemeyi kısıtlar [14]. Bu tezde aynı fikir, şemadan otomatik üretilen bayt düzeyinde bir DFA ile mikrodenetleyiciye taşınmıştır.
+Kısıtlı çözümleme (constrained decoding), her üretim adımında biçimsel bir gramere veya sonlu durum makinesine göre geçersiz tokenların logit'lerini −∞ yapar. Böylece üretilen her önek gramere uygun kalır. Çıktının tamamlanmış ve şemaya uygun olması ise üretimin uzunluk sınırına ulaşmadan bitmesine bağlıdır. Outlines [12], sözlük indeksleme ile düşük ek yükte sonlu otomat yönlendirmesi sunar. GCD [13], ince ayar gerektirmeden girdiye bağımlı gramerlerle yapılandırılmış çıktı üretir. `llama.cpp` ise yerel C/C++ çıkarımında GBNF gramerleriyle örneklemeyi kısıtlar [14]. Bu tezde aynı fikir, şemadan otomatik üretilen bayt düzeyinde bir DFA ile mikrodenetleyiciye taşınmıştır.
 
 ## 2.8 Dil Modelleme Değerlendirmesi: WikiText ve Bits-per-Byte
 
@@ -441,9 +444,9 @@ v4 sürümünün üretilme nedeni şudur: v2 verisiyle eğitilen modeller, eğit
 
 - **test_draft (n = 206):** Geliştirme sırasında hızlı kontrol için kullanılan küme.
 - **dev_v3 (n = 200):** v4 hattında SFT, damıtma ve QAT aşamalarında erken durdurma ve en iyi checkpoint seçimi için kullanılan geliştirme kümesi.
-- **test_v3 (n = 223):** Eğitimde, sözlük seçiminde ve budama kalibrasyonunda kullanılmayan kalıcı held-out küme. Model ve hiperparametre seçimi dev_v3 ile yapılmıştır. test_v3 yalnızca raporlama için kullanılmıştır.
+- **test_v3 (n = 223):** Eğitimde, sözlük seçiminde ve budama kalibrasyonunda kullanılmayan kalıcı held-out küme. Kontrol noktası seçimi dev_v3 ile yapılmıştır (`hparams_final.csv`, satır 2; `lineA_v4_qat_queue_v4.csv`, satır 7). Ancak test_v3 yöntem geliştirme sırasında görülmüştür: v2 modelinin test_v3 hata analizi v4 veri tasarımına geri bildirim vermiştir (Bölüm 5.4).
 
-Ara adayların test_v3 sonuçları da tablolarda görünmektedir. Bu nedenle final modelin seçimi ve 16 epoch'luk uzatma kararı bu sonuçlar görüldükten sonra verilmiş olabilir. Bu durum Bölüm 7.2'de sınırlılık olarak ele alınmıştır.
+Bu nedenle test_v3 bu tezde "yöntem geliştirmede görülmüş bir değerlendirme kümesi" olarak ele alınmalıdır; bağımsız genelleme iddiası için yeni ve dondurulmuş bir test kümesi gerekir. Ara adayların test_v3 sonuçları da tablolarda görünmektedir; uzatma kararının bu sonuçlara bakılarak verilip verilmediği kayıtlardan doğrulanamamıştır (Bölüm 7.2).
 
 Sızıntı denetiminde test_v3 ile v2 eğitim/doğrulama kümeleri ve test_draft arasında tam eşleşme sayısı 0 bulunmuştur. 5-gram ve token benzerliği 0.8'i aşan çift de bulunmamıştır. Final modelin eğitildiği v4 verisi oluşturulurken 629 referans metne karşı sızıntı filtresi uygulanmıştır. Bu filtreyle yeni üretimden 28 tam ve 9 yakın eşleşme, v2 eğitim verisinden de 6 yakın eşleşme çıkarılmıştır.
 
@@ -479,9 +482,9 @@ Katman sayısı 30'dan 24'e (k = 6), 20'ye (k = 10) veya 15'e (k = 15) indirilmi
 BI_i = 1 − E_token[ cos(h_in,i , h_out,i) ]        (3.1)
 ```
 
-Bir bloğun giriş ve çıkış gizli durumları arasındaki kosinüs benzerliği 1'e yakınsa (BI küçükse), blok temsili neredeyse değiştirmiyor demektir. Böyle bir bloğu budamanın maliyeti düşüktür. Kalibrasyon Hat A'da sohbet şablonlu komut eğitim verisinin 13116 tokenı, Hat B'de WikiText-2 eğitim kesitinin 32768 tokenı üzerinde yapılmıştır.
+Bir bloğun giriş ve çıkış gizli durumları arasındaki kosinüs benzerliği 1'e yakınsa (BI küçükse), blok temsili neredeyse değiştirmiyor demektir. Böyle bir bloğu budamanın maliyeti düşüktür. Kalibrasyon Hat A'da sohbet şablonlu komut eğitim verisinin 13170 tokenı (v2 zincirindeki 8k sözlüklü model, `checkpoints/pruned/v8192_smol135v2_L24/prune_meta.json`), Hat B'de WikiText-2 eğitim kesitinin 32768 tokenı üzerinde yapılmıştır.
 
-En düşük BI değerleri orta katmanlarda çıkmıştır. k = 6 budamada Hat A'da 5, 12, 13, 14, 15 ve 17. katmanlar, Hat B'de 12–17. katmanlar seçilmiştir. Karşılaştırma için son katmanları silme stratejisi de denenmiştir.
+En düşük BI değerleri orta katmanlarda çıkmıştır. k = 6 budamada Hat A'nın v2 8k modelinde 12–17. katmanlar (`bi_scores.csv`, satır 92–121), Hat B'de 12–17. katmanlar seçilmiştir. 49k sözlüklü ilk denemede (`bi_scores.csv`, satır 2–31; 13116 token) ise 5, 12, 13, 14, 15 ve 17. katmanlar çıkmıştı. Final v4 zincirinin budama kaydı sonuç dosyalarında bulunmadığından v4'te silinen katmanlar doğrulanamamıştır. Karşılaştırma için son katmanları silme stratejisi de denenmiştir.
 
 ## 3.6 Sözlüğe Uyumlu Bilgi Damıtma
 
@@ -512,11 +515,11 @@ W_q,i  = T_i · w_s[i]        (3.3)
 - **Token başı int8 aktivasyon kuantizasyonu:** Her doğrusal katman girdisi için
 
 ```denklem
-x_s = max_j |x_j| / 127
+x_s = max( max_j |x_j| / 127 , 10⁻⁵ )
 X_q = clamp( round(x / x_s), −128, 127 )        (3.4)
 ```
 
-  Bu sayede çıkarımda iç döngü tamamen tamsayı toplama ve çıkarmaya dönüşür.
+  Bu sayede çıkarımda ağırlık çarpımları ortadan kalkar: iç döngü LUT4 ve TMAC'ta tamsayı toplama/çıkarmaya, PIE'da int8 çarp-topla işlemlerine dönüşür.
 
 - **STE ve gölge ağırlıklar:** Optimizer güncellemeleri FP32 gölge ağırlıklarda birikir. İleri geçişte `W_q.detach() + (W − W.detach())` ifadesi kullanılır. Bu ifadenin değeri W_q'ya eşittir, ancak gradyanı doğrudan W'ye akar.
 - **Kademeli QAT:** İleri geçiş, W + λ(W_q − W) biçiminde adım adım sertleştirilebilir (`--qat_ramp_steps`). Hat A'da doğrudan sert geçiş (0 adım) kullanılmıştır. Hat B'de ilk QAT kuyruğu her mimari için yaklaşık 100M token ile eğitilmiştir. Buna ek olarak 8k × 24 mimarisinde 1B tokenlık, 2000 adım kademeli bir koşu (`QB_v8k_L24_1B_ramp`) yapılmıştır.
@@ -533,12 +536,12 @@ Eğitilen HuggingFace checkpoint'leri, C ve ESP32-P4 motorunun okuyabileceği ik
 
 ## 3.9 C Çıkarım Motoru ve ESP32-P4 Çekirdekleri
 
-llama2.c tabanlı motorun iki kopyası vardır: PC referansı (`export/c_ref/runt.c`) ve ESP32-P4 donanım yazılımı (`firmware/llm_p4/main/llm.c`). İki kopya aynı matematiği ve aynı işlem sırasını kullanır.
+llama2.c tabanlı motorun iki kopyası vardır: PC referansı (`export/c_ref/runt.c`) ve ESP32-P4 donanım yazılımı (`firmware/llm_p4/main/llm.c`). İki kopya aynı matematiği kullanır ve token düzeyinde aynı çıktıyı verir (Bölüm 5.7).
 
-**Üç eşdeğer ternary çekirdek.** Üç çekirdek de tamsayı birikimini bit düzeyinde aynı sırayla yaptığı için aynı sonucu verir:
+**Üç eşdeğer ternary çekirdek.** Çekirdeklerin toplama sırası farklıdır (TMAC dört ayrı birikimci, PIE SIMD çarp-topla kullanır). Ancak birikim tamsayıdır ve taşma oluşmadığı sürece toplama sırası sonucu değiştirmez; bu yüzden üçü de aynı sonucu verir:
 
 1. **LUT4:** Paketlenmiş bayttan 4 trit açıp 4 çarp-topla işlemi yapan skaler referans çekirdek.
-2. **TMAC:** 4 tritlik paketleri, aktivasyon dörtlülerinin önceden hesaplanmış toplamlarına eşleyen tablo tabanlı çekirdek. Tablo 196608 bayt yer kaplar.
+2. **TMAC:** 4 tritlik paketleri, aktivasyon dörtlülerinin önceden hesaplanmış toplamlarına eşleyen tablo tabanlı çekirdek. Tablo 196608 bayt yer kaplar ve kart açılış logunda "TMAC tablosu dahili RAM'de" olarak bildirilir (`serial_20261203_165346.log`, satır 87).
 3. **PIE (SIMD):** ESP32-P4'ün 128 bitlik vektör eklentisini (`esp.vld.128.ip`, `esp.vmulas.s8.xacc`) kullanan hızlandırılmış çekirdek. Açılışta kendini sınar, sınav başarısız olursa otomatik olarak LUT4'e döner.
 
 **İki çekirdekli paralel çalışma.** Ternary matris–vektör çarpımları, sınıflandırıcı ve dikkat satırları, CPU0 ile CPU1'de sürekli çalışan bir işçi görevi arasında satır bazında bölünür. Her satırın sonucu tek bir çekirdekte hesaplandığı için çıktı, tek çekirdekli çalışmayla bit düzeyinde aynıdır.
@@ -553,7 +556,7 @@ ESP-IDF'te `esp_partition_mmap` ile eşlenebilen adres penceresi 16 MiB ile sın
 
 ESP32-P4'teki her değişiklikten sonra kartın, aynı istem ve greedy çözümleme altında PC referans motoruyla (`runt.exe`) birebir aynı token dizisini ürettiği sınanmıştır.
 
-İlk denemede Hat B'nin serbest metin testlerinde kart ile PC yalnızca 6/12 istemde eşleşmiştir. Kök neden, ESP-IDF'in `newlib` ve PC'nin `mingw/msvcrt` `libm` kütüphanelerindeki `expf`, `sinf`, `cosf` ve `powf` fonksiyonlarının son bitte (ULP) farklı sonuç vermesidir. Gramer maskesi olmayan serbest metinde en olası iki tokenın olasılıkları çok yakın olabilir. Bu durumda 1 ULP'lik fark argmax seçimini değiştirir ve sonraki tüm tokenlar farklılaşır.
+İlk denemede Hat B'nin serbest metin testlerinde kart ile PC yalnızca 6/12 istemde eşleşmiştir. Olası neden, ESP-IDF'in `newlib` ve PC'nin `mingw/msvcrt` `libm` kütüphanelerindeki `expf`, `sinf`, `cosf` ve `powf` fonksiyonlarının son bitte (ULP) farklı sonuç verebilmesidir. Ayrışma anındaki logit izleri kaydedilmediği için bu mekanizma doğrudan gösterilmemiştir; kesin olan, deterministik matematiğe geçildikten sonra eşleşmenin sağlanmasıdır. Gramer maskesi olmayan serbest metinde en olası iki tokenın olasılıkları çok yakın olabilir. Bu durumda 1 ULP'lik fark argmax seçimini değiştirir ve sonraki tüm tokenlar farklılaşır.
 
 Sorun, `firmware/llm_p4/main/llm_math.h` dosyasıyla çözülmüştür. Bu dosyada yalnızca temel IEEE kayan nokta işlemlerini ve bit kopyalamayı kullanan deterministik `llm_expf`, `llm_sinf`, `llm_cosf` ve `llm_inv_pow` fonksiyonları yazılmıştır (commit `b985e8e`). FMA birleştirme `-ffp-contract=off` ile kapatılmıştır. Hem `llm.c` hem `runt.c` bu ortak uygulamaya geçirilmiştir.
 
@@ -605,7 +608,7 @@ Deneylerde kullanılan donanım ve yazılım Tablo 4.1'de özetlenmiştir.
 | | Bellek | 32 MiB PSRAM (200 MHz), 32 MiB flash |
 | | Yazılım | ESP-IDF v5.5.6 |
 
-*Kaynak:* `results/env_info.csv`, `results/ternary_c_speed.csv`, `results/esp_mem_budget.csv`. Colab GPU adları `README.md` ve `CLAUDE.md` proje notlarından alınmıştır. VRAM ve sürücü bilgisi kayıtlı değildir.
+*Kaynak:* `results/env_info.csv`, `results/ternary_c_speed.csv`, `results/esp_mem_budget.csv`. Yerel PC GPU bilgisi `results/env_info.csv` satır 2–3'tendir. Colab GPU adları `README.md` ve `CLAUDE.md` proje notlarından alınmıştır; Colab GPU'larının VRAM ve sürücü bilgisi kayıtlı değildir.
 
 ## 4.2 Hat A Değerlendirme Protokolü
 
@@ -642,47 +645,50 @@ Gerçek kartla Wi-Fi ve HTTP üzerinden 14 komut 3'er kez çalıştırılmışt�
 
 # 5. BULGULAR
 
-Bu bölümde önce iki hattın ana karşılaştırma tabloları verilmiş, ardından her aşamanın sonuçları ayrıntılandırılmıştır. Ana tablolar `eval/main_table.py` betiği tarafından doğrudan `results/*.csv` dosyalarından üretilmiştir. CSV'de karşılığı olmayan hücreler "ölçülmedi" olarak bırakılmıştır. Ana tabloların tüm sütunlarını içeren tam hâli ve her hücrenin kaynağı Ek B'de verilmiştir.
+Bu bölümde önce iki hattın ana karşılaştırma tabloları verilmiş, ardından her aşamanın sonuçları ayrıntılandırılmıştır. Ana tablolar `eval/main_table.py` betiği tarafından doğrudan `results/*.csv` dosyalarından üretilmiştir. CSV'de karşılığı olmayan hücreler "ölçülmedi" olarak bırakılmış, karta sığmayan modellerin kart hücrelerine "sığmaz" yazılmıştır. Ana tabloların tüm sütunlarını içeren tam hâli ve her hücrenin kaynağı Ek B'de verilmiştir.
 
 ## 5.1 Ana Karşılaştırma Tabloları
 
 ### 5.1.1 Hat A: Komut → JSON
 
-Tablo 5.1, Hat A'daki sıkıştırma aşamalarını sırasıyla göstermektedir: orijinal model → SFT → sözlük → budama → damıtma → PTQ → ternary QAT → gramer → kart. "Veri" sütununda v2 ilk veri zincirini, v4 Colab'da yeniden eğitilen zinciri gösterir. Final model v4 zincirindendir. "draft" sütunları test_draft (n = 206), "v3 EM" sütunu ise kalıcı held-out test_v3 (n = 223) sonuçlarıdır. İki kümenin büyüklüğü ve zorluğu farklıdır. v4 zincirinde ayrı bir sözlük-yalnız veya budama-yalnız ölçümü yoktur, bu aşamalar v2 zincirinden gösterilmiştir.
+Tablo 5.1, Hat A'daki sıkıştırma aşamalarını sırasıyla göstermektedir. v4 zincirinde ayrı sözlük-yalnız ve budama-yalnız ölçümü yapılmamıştır; bu aşamalar yalnız v2 zincirinden gösterilmiştir. Aşama sırası: orijinal model → SFT → sözlük → budama → damıtma → PTQ → ternary QAT → gramer → kart. "Veri" sütununda v2 ilk veri zincirini, v4 Colab'da yeniden eğitilen zinciri gösterir. Final model v4 zincirindendir. "draft" sütunları test_draft (n = 206), "v3 EM" sütunu ise kalıcı held-out test_v3 (n = 223) sonuçlarıdır. İki kümenin büyüklüğü ve zorluğu farklıdır. v4 zincirinde ayrı bir sözlük-yalnız veya budama-yalnız ölçümü yoktur, bu aşamalar v2 zincirinden gösterilmiştir.
 
 **Tablo 5.1.** Hat A ana karşılaştırması (özet görünüm).
 
 | # | Aşama | Veri | Vocab × katman | Boyut (MiB) | draft EM | draft slot F1 | v3 EM | PC tok/s | Kart tok/s | Kart = PC |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 1 | Orijinal (SFT öncesi) | – | 49152 × 30 | 256.6 | 0.0000 | 0.0000 | ölçülmedi | ölçülmedi | ölçülmedi | ölçülmedi |
-| 2 | SFT 135M | v2 | 49152 × 30 | 256.6 | 0.9223 | 0.9623 | 0.7489 | ölçülmedi | ölçülmedi | ölçülmedi |
-| 3 | SFT 135M | v4 | 49152 × 30 | 256.6 | 0.9612 | 0.9760 | 0.9058 | ölçülmedi | ölçülmedi | ölçülmedi |
-| 4 | SFT öğretmen 360M | v2 | 49152 × 32 | ölçülmedi | 0.9223 | 0.9576 | 0.8296 | ölçülmedi | ölçülmedi | ölçülmedi |
-| 5 | SFT öğretmen 360M | v4 | 49152 × 32 | ölçülmedi | 0.9417 | 0.9660 | 0.9327 | ölçülmedi | ölçülmedi | ölçülmedi |
-| 6 | Sözlük küçültme | v2 | 16384 × 30 | 220.6 | 0.9223 | 0.9640 | ölçülmedi | ölçülmedi | ölçülmedi | ölçülmedi |
-| 7 | Sözlük küçültme | v2 | 8192 × 30 | 211.6 | 0.9126 | 0.9538 | ölçülmedi | ölçülmedi | ölçülmedi | ölçülmedi |
-| 8 | Budama (damıtmasız) | v2 | 8192 × 24 | 171.1 | 0.4612 | 0.6104 | ölçülmedi | ölçülmedi | ölçülmedi | ölçülmedi |
-| 9 | Damıtma | v2 | 8192 × 24 | 171.1 | 0.9126 | 0.9448 | 0.6009 | ölçülmedi | ölçülmedi | ölçülmedi |
-| 10 | Damıtma | v4 | 8192 × 24 | 171.1 | 0.9709 | 0.9829 | 0.9148 | ölçülmedi | ölçülmedi | ölçülmedi |
-| 11 | PTQ ternary (eğitimsiz) | v2 | 16384 × 30 | 35.10 | 0.0000 | 0.0000 | ölçülmedi | 48.31 | ölçülmedi | ölçülmedi |
-| 12 | PTQ int8_row | v2 | 8192 × 24 | 85.9 | 0.9223 | 0.9501 | 0.5964 | ölçülmedi | ölçülmedi | ölçülmedi |
-| 13 | PTQ int4_row | v2 | 8192 × 24 | 48.2 | 0.9029 | 0.9432 | 0.5022 | ölçülmedi | ölçülmedi | ölçülmedi |
-| 14 | PTQ int4_g64 | v2 | 8192 × 24 | 48.2 | 0.9029 | 0.9468 | 0.5605 | ölçülmedi | ölçülmedi | ölçülmedi |
-| 15 | PTQ t_row | v2 | 8192 × 24 | 25.36 | 0.0000 | 0.0000 | 0.0000 | ölçülmedi | ölçülmedi | ölçülmedi |
-| 16 | PTQ t_row_a8 | v2 | 8192 × 24 | 25.36 | 0.0000 | 0.0000 | 0.0000 | 67.96ᵃ | ölçülmedi | ölçülmedi |
-| 17 | Ternary QAT | v2 | 8192 × 24 | 25.36 | 0.8689 | 0.9107 | 0.3946 | 67.96 | ölçülmedi | ölçülmedi |
-| 18 | Ternary QAT | v4 | 8192 × 24 | 25.36 | 0.9466 | 0.9677 | 0.8251 | 67.96ᵃ | ölçülmedi | ölçülmedi |
-| 19 | Ternary QAT, e16 (FINAL) | v4 | 8192 × 24 | 25.36 | 0.9515 | 0.9694 | 0.8565 | 67.96ᵃ | ölçülmedi | ölçülmedi |
-| 20 | Kısıtlı çözümleme (gramer) | v4 | 8192 × 24 | 25.36 | 0.9612 | 0.9744 | 0.8520 | 67.96ᵃ | ölçülmedi | ölçülmedi |
-| 21 | ESP32-P4 kartı | v4 | 8192 × 24 | 25.36 | 0.9612ᵇ | 0.9744ᵇ | 0.8520ᵇ | 67.96ᵃ | 2.878 | 40/40 |
+| 1 | Orijinal (SFT öncesi) | – | 49152 × 30 | 256.6 | 0.0000 | 0.0000 | ölçülmedi | ölçülmedi | sığmaz | uygulanamaz |
+| 2 | SFT 135M | v2 | 49152 × 30 | 256.6 | 0.9223 | 0.9623 | 0.7489 | ölçülmedi | sığmaz | uygulanamaz |
+| 3 | SFT 135M | v4 | 49152 × 30 | 256.6 | 0.9612 | 0.9760 | 0.9058 | ölçülmedi | sığmaz | uygulanamaz |
+| 4 | SFT öğretmen 360M | v2 | 49152 × 32 | ölçülmedi | 0.9223 | 0.9576 | 0.8296 | ölçülmedi | sığmaz | uygulanamaz |
+| 5 | SFT öğretmen 360M | v4 | 49152 × 32 | ölçülmedi | 0.9417 | 0.9660 | 0.9327 | ölçülmedi | sığmaz | uygulanamaz |
+| 6 | Sözlük küçültme | v2 | 16384 × 30 | 220.6 | 0.9223 | 0.9640 | ölçülmedi | ölçülmedi | sığmaz | uygulanamaz |
+| 7 | Sözlük küçültme | v2 | 8192 × 30 | 211.6 | 0.9126 | 0.9538 | ölçülmedi | ölçülmedi | sığmaz | uygulanamaz |
+| 8 | Budama (damıtmasız) | v2 | 8192 × 24 | 171.1 | 0.4612 | 0.6104 | ölçülmedi | ölçülmedi | sığmaz | uygulanamaz |
+| 9 | Damıtma | v2 | 8192 × 24 | 171.1 | 0.9126 | 0.9448 | 0.6009 | ölçülmedi | sığmaz | uygulanamaz |
+| 10 | Damıtma | v4 | 8192 × 24 | 171.1 | 0.9709 | 0.9829 | 0.9148 | ölçülmedi | sığmaz | uygulanamaz |
+| 11 | PTQ ternary (eğitimsiz) | v2 | 16384 × 30 | 35.10 | 0.0000 | 0.0000 | ölçülmedi | 54.40 | sığmaz | uygulanamaz |
+| 12 | PTQ int8_row | v2 | 8192 × 24 | 85.9 | 0.9223 | 0.9501 | 0.5964 | ölçülmedi | sığmaz | uygulanamaz |
+| 13 | PTQ int4_row | v2 | 8192 × 24 | 48.2 | 0.9029 | 0.9432 | 0.5022 | ölçülmedi | sığmaz | uygulanamaz |
+| 14 | PTQ int4_g64 | v2 | 8192 × 24 | 48.2 | 0.9029 | 0.9468 | 0.5605 | ölçülmedi | sığmaz | uygulanamaz |
+| 15 | PTQ t_row | v2 | 8192 × 24 | 38.83 | 0.0000 | 0.0000 | 0.0000 | ölçülmedi | sığmaz | uygulanamaz |
+| 16 | PTQ t_row_a8 | v2 | 8192 × 24 | 38.83 | 0.0000 | 0.0000 | 0.0000 | ölçülmedi | sığmaz | uygulanamaz |
+| 17 | Ternary QAT | v2 | 8192 × 24 | 25.36 | 0.8689 | 0.9107 | 0.3946 | 79.35 | 2.887 | 20/20 |
+| 18 | Ternary QAT | v4 | 8192 × 24 | 25.36 | 0.9466 | 0.9677 | 0.8251 | ölçülmedi | ölçülmedi | ölçülmedi |
+| 19 | Ternary QAT, e16 (FINAL) | v4 | 8192 × 24 | 25.36 | 0.9515 | 0.9694 | 0.8565 | 77.40 | kart satırında | kart satırında |
+| 20 | Kısıtlı çözümleme (gramer) | v4 | 8192 × 24 | 25.36 | 0.9612 | 0.9744 | 0.8520 | 77.40 | kart satırında | kart satırında |
+| 21 | ESP32-P4 kartı (gramerli) | v4 | 8192 × 24 | 25.36 | 0.9563ᵇ | 0.9710ᵇ | 0.8520ᵇ | 77.40 | 2.878 | 20/20 |
+| 22 | ESP32-P4 kartı (gramersiz) | v4 | 8192 × 24 | 25.36 | 0.9515ᵇ | 0.9694ᵇ | 0.8520ᵇ | 77.40 | 2.890 | 20/20 |
 
 *Kaynak:* `results/main_table.md`, `results/main_table_A.csv` (tam tablo ve hücre kaynakları: Ek B, Tablo B.1).
 
-ᵃ PC hızı, aynı vocab × katman şekline sahip başka bir modelin `.bin` dosyasıyla ölçülmüştür (şekil eşleşmesi, bkz. Ek B.4).
+ᵇ Kart satırlarının kalite sütunları HF değil, kartta çalışan `.bin` dosyasının (int8 gömme) kartla token düzeyinde aynı çıktıyı veren PC C motorundaki (`runt.exe`) ölçümüdür (`results/c_task_eval.csv`). Satır 20 ile 21 arasında draft EM'de fark gözlenmiştir (0.9612 / 0.9563); gömme biçimi ile değerlendirme motoru birlikte değiştiğinden fark ayrıştırılmamıştır. test_v3 EM ikisinde de 0.8520'dir.
 
-ᵇ Kart satırının kalite sütunları HF satır 20'den (FP32 gömme) alınmıştır. Kart ile PC C motorunun token eşleşmesi ayrıca doğrulanmıştır.
+Hız ve "kart = PC" sütunları yalnızca o satırın kendi `.bin` dosyası ölçülmüşse doludur; aynı şekilli başka bir modelin değeri yazılmamıştır (Ek B.4, B.5). PC hızı `runt.exe` ile 1 iş parçacığında, 64 token üretimde ölçülmüştür. Kart hızı EOS'ta duran üretimde ölçüldüğünden üretim uzunluğuna bağlıdır. Final QAT ve gramer satırlarında "kart satırında" yazar; bu `.bin`'in kart ölçümü satır 21–22'dedir. Satır 17'deki v2 QAT modeli, karşılaştırma için 2026-12-18'de güncel donanım yazılımıyla kartta koşturulmuştur. Koşu ile model eşlemesi `results/esp_run_models.csv` dosyasındadır.
 
-Kart hızı 2.878 tok/s, aynı koşunun yalnızca 20 gramerli denemesinin medyanıdır (2.8785). Metinde geçen 2.885 tok/s ise aynı koşunun 40 denemesinin (20 düz + 20 gramerli) medyanıdır.
+"sığmaz": mevcut yükleme yöntemi modelin tamamını PSRAM'e kopyaladığından, ağırlıkları tek başına kartın 32 MiB'lık PSRAM'inden (33554432 bayt, `esp_mem_budget.csv`) büyük olan model kartta çalışamaz; bu satırlarda "kart = PC" uygulanamaz. PTQ t_row satırları: kart motorunda fp32 aktivasyon yolu vardır, ancak bu yapılandırmalarda gömme fp32'dir ve `.bin` olarak dışa aktarılmamıştır. Boyutları, ternary gövdeye fp32 gömme eklenerek hesaplanmıştır (teorik); 8k × 24'te bile PSRAM'i aştıkları için kart hücreleri "sığmaz"dır, PC hızı ölçülmemiştir.
+
+Kart değerleri, ilgili `.bin` dosyasının tüm denemeleri eşleşen en yeni kart koşusundandır. Final model için bu koşu, kart güncel donanım yazılımıyla yeniden yüklendikten sonra yapılan `serial_20261218_035658.log`'dur: gramerli 20 denemenin medyanı 2.8785 (tabloda 2.878), gramersiz 20 denemenin medyanı 2.89. Bu değerler 2026-12-03 koşusuyla (`serial_20261203_165346.log`) aynıdır (Ek D.5).
 
 ### 5.1.2 Hat B: Genel Metin
 
@@ -692,28 +698,28 @@ Tablo 5.2, temel modelin aynı sıkıştırma adımlarından geçtikten sonraki 
 
 | # | Aşama | Vocab × katman | Boyut (MiB) | bpb ctx1024 | bpb ctx2048 | PC tok/s | Kart tok/s | Kart = PC |
 |---|---|---|---|---|---|---|---|---|
-| 1 | Orijinal temel model | 49152 × 30 | 256.6 | 0.9151 | 0.8906 | ölçülmedi | ölçülmedi | ölçülmedi |
-| 2 | Sözlük küçültme | 16384 × 30 | 220.6 | ölçülmedi | 1.0619 | ölçülmedi | ölçülmedi | ölçülmedi |
-| 3 | Sözlük küçültme | 8192 × 30 | 211.6 | ölçülmedi | 1.2581 | ölçülmedi | ölçülmedi | ölçülmedi |
-| 4 | Budama (damıtmasız) | 49152 × 24 | 216.1 | ölçülmedi | 1.3183 | ölçülmedi | ölçülmedi | ölçülmedi |
-| 5 | Damıtma | 8192 × 24 | 171.1 | 1.1684 | 1.1393 | ölçülmedi | ölçülmedi | ölçülmedi |
-| 6 | PTQ int8_row | 8192 × 24 | 85.9 | 1.1682 | ölçülmedi | ölçülmedi | ölçülmedi | ölçülmedi |
-| 7 | PTQ int4_row | 8192 × 24 | 48.2 | 1.4794 | ölçülmedi | ölçülmedi | ölçülmedi | ölçülmedi |
-| 8 | PTQ int4_g64 | 8192 × 24 | 48.2 | 1.2850 | ölçülmedi | ölçülmedi | ölçülmedi | ölçülmedi |
-| 9 | PTQ t_row | 8192 × 24 | 25.36 | 6.9497 | ölçülmedi | ölçülmedi | ölçülmedi | ölçülmedi |
-| 10 | PTQ t_row_a8 | 8192 × 24 | 25.36 | 7.0681 | ölçülmedi | 67.96ᵃ | ölçülmedi | ölçülmedi |
-| 11 | PTQ int8_row | 16384 × 30 | 110.7 | 1.0164 | ölçülmedi | ölçülmedi | ölçülmedi | ölçülmedi |
-| 12 | PTQ int4_row | 16384 × 30 | 62.1 | 1.2903 | ölçülmedi | ölçülmedi | ölçülmedi | ölçülmedi |
-| 13 | PTQ int4_g64 | 16384 × 30 | 62.1 | 1.1255 | ölçülmedi | ölçülmedi | ölçülmedi | ölçülmedi |
-| 14 | PTQ t_row | 16384 × 30 | 35.10 | 5.5828 | ölçülmedi | ölçülmedi | ölçülmedi | ölçülmedi |
-| 15 | PTQ t_row_a8 | 16384 × 30 | 35.10 | 5.6158 | ölçülmedi | 48.31ᵃ | ölçülmedi | ölçülmedi |
-| 16 | Ternary QAT (eski, 100M token) | 8192 × 24 | 25.36 | 1.4467 | 1.4533 | 67.96ᵃ | ölçülmedi | ölçülmedi |
-| 17 | Ternary QAT (yeni, 1B token, kademeli) | 8192 × 24 | 25.36 | 1.2536 | 1.4917 | 67.96ᵃ | ölçülmedi | ölçülmedi |
-| 18 | ESP32-P4 kartı | 8192 × 24 | 25.36 | 1.2536ᵇ | 1.4917ᵇ | 67.96ᵃ | 2.904 | 12/12 |
+| 1 | Orijinal temel model | 49152 × 30 | 256.6 | 0.9151 | 0.8906 | ölçülmedi | sığmaz | uygulanamaz |
+| 2 | Sözlük küçültme | 16384 × 30 | 220.6 | ölçülmedi | 1.0619 | ölçülmedi | sığmaz | uygulanamaz |
+| 3 | Sözlük küçültme | 8192 × 30 | 211.6 | ölçülmedi | 1.2581 | ölçülmedi | sığmaz | uygulanamaz |
+| 4 | Budama (damıtmasız) | 49152 × 24 | 216.1 | ölçülmedi | 1.3183 | ölçülmedi | sığmaz | uygulanamaz |
+| 5 | Damıtma | 8192 × 24 | 171.1 | 1.1684 | 1.1393 | ölçülmedi | sığmaz | uygulanamaz |
+| 6 | PTQ int8_row | 8192 × 24 | 85.9 | 1.1682 | ölçülmedi | ölçülmedi | sığmaz | uygulanamaz |
+| 7 | PTQ int4_row | 8192 × 24 | 48.2 | 1.4794 | ölçülmedi | ölçülmedi | sığmaz | uygulanamaz |
+| 8 | PTQ int4_g64 | 8192 × 24 | 48.2 | 1.2850 | ölçülmedi | ölçülmedi | sığmaz | uygulanamaz |
+| 9 | PTQ t_row | 8192 × 24 | 38.83 | 6.9497 | ölçülmedi | ölçülmedi | sığmaz | uygulanamaz |
+| 10 | PTQ t_row_a8 | 8192 × 24 | 38.83 | 7.0681 | ölçülmedi | ölçülmedi | sığmaz | uygulanamaz |
+| 11 | PTQ int8_row | 16384 × 30 | 110.7 | 1.0164 | ölçülmedi | ölçülmedi | sığmaz | uygulanamaz |
+| 12 | PTQ int4_row | 16384 × 30 | 62.1 | 1.2903 | ölçülmedi | ölçülmedi | sığmaz | uygulanamaz |
+| 13 | PTQ int4_g64 | 16384 × 30 | 62.1 | 1.1255 | ölçülmedi | ölçülmedi | sığmaz | uygulanamaz |
+| 14 | PTQ t_row | 16384 × 30 | 62.04 | 5.5828 | ölçülmedi | ölçülmedi | sığmaz | uygulanamaz |
+| 15 | PTQ t_row_a8 | 16384 × 30 | 62.04 | 5.6158 | ölçülmedi | ölçülmedi | sığmaz | uygulanamaz |
+| 16 | Ternary QAT (eski, 100M token) | 8192 × 24 | 25.36 | 1.4467 | 1.4533 | 78.85 | 2.895 | 12/12 |
+| 17 | Ternary QAT (yeni, 1B token, kademeli) | 8192 × 24 | 25.36 | 1.2536 | 1.4917 | 79.15 | kart satırında | kart satırında |
+| 18 | ESP32-P4 kartı | 8192 × 24 | 25.36 | ölçülmedi | ölçülmedi | 79.15 | 2.891 | 12/12 |
 
 *Kaynak:* `results/main_table.md`, `results/main_table_B.csv` (tam tablo: Ek B, Tablo B.2). bpb ctx1024 = ctx 1024 / stride 512, bpb ctx2048 = ctx 2048 / stride 1024 protokolü. Tüm bpb ölçümleri `fp32` ile yapılmıştır.
 
-ᵃ Şekil eşleşmesiyle PC hızı (Ek B.4). ᵇ Kalite sütunları HF satır 17'den alınmıştır. Kart ile PC token eşleşmesi 12/12'dir.
+Kart satırında (18) bpb kartta ya da C motorunda ölçülmemiştir; HF değeri satır 17'dedir. Satır 16'daki eski 100M QAT modeli de 2026-12-18'de dışa aktarılıp kartta koşturulmuştur. Hız sütunları, "ölçülmedi", "sığmaz" ve t_row için Tablo 5.1'in altındaki açıklamalar geçerlidir.
 
 ## 5.2 Hat A: Aşamalı Sıkıştırma Sonuçları
 
@@ -725,9 +731,9 @@ Tablo 5.2, temel modelin aynı sıkıştırma adımlarından geçtikten sonraki 
 
 Şekil 5.1, test_v3 üzerindeki EM'in iki veri zincirinde aşamalara göre değişimini gösterir.
 
-![Şekil 5.1. Hat A'da test_v3 (n = 223) tam eşleşme oranının sıkıştırma aşamalarına göre değişimi. v2 zincirinde 16 epoch'luk QAT ve gramerli değerlendirme yapılmamıştır. Kaynak: task_eval.csv, v4_colab/lineA_v4_task_eval_v4.csv.](tez/figures/sekil_5_1_hatA_em.png)
+![Şekil 5.1. Hat A'da test_v3 (n = 223) tam eşleşme oranının sıkıştırma aşamalarına göre değişimi. v2 zincirinde 16 epoch'luk QAT yapılmamıştır; v2 QAT'ın gramerli test_v3 değerlendirmesi (EM 0.3901, `task_eval.csv`, satır 93) şekilde gösterilmemiştir. Kaynak: task_eval.csv, v4_colab/lineA_v4_task_eval_v4.csv.](tez/figures/sekil_5_1_hatA_em.png)
 
-*Şekil 5.1. Hat A'da test_v3 (n = 223) tam eşleşme oranının sıkıştırma aşamalarına göre değişimi. v2 zincirinde 16 epoch'luk QAT ve gramerli değerlendirme yapılmamıştır. Kaynak: task_eval.csv, v4_colab/lineA_v4_task_eval_v4.csv.*
+*Şekil 5.1. Hat A'da test_v3 (n = 223) tam eşleşme oranının sıkıştırma aşamalarına göre değişimi. v2 zincirinde 16 epoch'luk QAT yapılmamıştır; v2 QAT'ın gramerli test_v3 değerlendirmesi (EM 0.3901, `task_eval.csv`, satır 93) şekilde gösterilmemiştir. Kaynak: task_eval.csv, v4_colab/lineA_v4_task_eval_v4.csv.*
 
 ## 5.3 Eğitim Sonrası Kuantizasyon (PTQ) ile Ternary QAT'ın Karşılaştırılması
 
@@ -779,32 +785,32 @@ int8 PTQ, FP32 ile neredeyse aynı sonucu vermiştir. int4 PTQ yalnızca sınır
 
 *Kaynak:* `results/ptq_bits.csv`, satır 18–31 (gömme FP32).
 
-Hat B'de de aynı örüntü görülmüştür: int8 kayıpsızdır, int4 sınırlı kayıp verir, ternary PTQ ise bpb'yi 5.58–7.07 aralığına çıkararak modeli kullanılamaz hâle getirir. Bu sonuçlar ternary düzeyde QAT'ın zorunlu olduğunu göstermektedir (Bölüm 6.1).
+Hat B'de de benzer bir örüntü görülmüştür: int8 bpb'yi yalnızca 0.0001–0.0003 artırmıştır (1.1681 → 1.1682, 1.0161 → 1.0164), int4 belirgin kayıp vermiştir (8k × 24'te satır ölçekle 1.4794, g64 ile 1.2850), ternary PTQ ise bpb'yi 5.58–7.07 aralığına çıkararak modeli kullanılamaz hâle getirmiştir. Bu sonuçlar, incelenen absmean tabanlı ternary PTQ yapılandırmalarının yetersiz kaldığını ve QAT'ın kaliteyi büyük ölçüde geri kazandırdığını göstermektedir (Bölüm 6.1); tüm olası ternary PTQ yöntemleri denenmemiştir.
 
 ## 5.4 Hat A: Ternary QAT ve Kısıtlı Çözümleme
 
-**v2 QAT.** v2 verisiyle eğitilen `QA_v8k_L24`, test_draft'ta 0.8689 EM almasına karşın test_v3'te yalnızca 0.3946 EM'de kalmıştır. Hata analizinde test_v3'te eğitimde görülmemiş slot değeri içeren 90 örnek bulunmuştur. Gramerli `QA_v8k_L24` bu örneklerin yalnızca 2'sinde (2/90) tam eşleşme sağlayabilmiştir. Bu bulgu v4 verisinin üretilmesine yol açmıştır (Bölüm 3.2.2).
+**v2 QAT.** v2 verisiyle eğitilen `QA_v8k_L24`, test_draft'ta 0.8689 EM almasına karşın test_v3'te yalnızca 0.3946 EM'de kalmıştır. Hata analizinde test_v3'te eğitimde görülmemiş slot değeri içeren 90 örnek bulunmuştur. Gramerli `QA_v8k_L24` bu örneklerin yalnızca 2'sinde (2/90) tam eşleşme sağlayabilmiştir. Bu bulgu v4 verisinin üretilmesine yol açmıştır (Bölüm 3.2.2). Dolayısıyla test_v3, yöntem geliştirmeye geri bildirim vermiş bir kümedir (Bölüm 3.2.3).
 
-**v4 QAT adayları.** Tablo 5.5, v4 verisiyle eğitilen QAT adaylarının test_v3 sonuçlarını göstermektedir.
+**v4 QAT adayları.** Tablo 5.5, v4 verisiyle eğitilen QAT adaylarının dev_v3 (seçim kümesi, n = 200) ve test_v3 sonuçlarını göstermektedir. dev_v3'te en yüksek EM final modele aittir (0.8150).
 
-**Tablo 5.5.** v4 ternary QAT adaylarının test_v3 sonuçları (normal çözümleme, n = 223).
+**Tablo 5.5.** v4 ternary QAT adaylarının dev_v3 (n = 200) ve test_v3 (n = 223) sonuçları (normal çözümleme).
 
-| Aday | Vocab × katman | Ölçek | Eğitim bütçesi | test_v3 EM |
-|---|---|---|---|---|
-| `QA4_v8k_L24` | 8192 × 24 | satır | standart (6690 adım) | 0.8251 |
-| `QA4_v8k_L24_e16` (FINAL) | 8192 × 24 | satır | 16 epoch (erken durdurma) | 0.8565 |
-| `QA4_v16k_L24` | 16384 × 24 | satır | standart | 0.8610 |
-| `QA4_v16k_L20` | 16384 × 20 | satır | standart | 0.8341 |
-| `QA4_v16k_L30` | 16384 × 30 | satır | standart | 0.8206 |
-| `QA4_v8k_L30` | 8192 × 30 | satır | standart | 0.7892 |
-| `QA4g128_v8k_L24` | 8192 × 24 | grup 128, FP16 | standart | 0.8341 |
-| `QA4g128_v16k_L24` | 16384 × 24 | grup 128, FP16 | standart | 0.8565 |
+| Aday | Vocab × katman | Ölçek | Eğitim bütçesi | dev_v3 EM | test_v3 EM |
+|---|---|---|---|---|---|
+| `QA4_v8k_L24` | 8192 × 24 | satır | standart (6690 adım) | 0.7950 | 0.8251 |
+| `QA4_v8k_L24_e16` (FINAL) | 8192 × 24 | satır | en fazla 16 epoch, erken durdurma | 0.8150 | 0.8565 |
+| `QA4_v16k_L24` | 16384 × 24 | satır | standart | 0.7700 | 0.8610 |
+| `QA4_v16k_L20` | 16384 × 20 | satır | standart | 0.7600 | 0.8341 |
+| `QA4_v16k_L30` | 16384 × 30 | satır | standart | 0.7500 | 0.8206 |
+| `QA4_v8k_L30` | 8192 × 30 | satır | standart | 0.7450 | 0.7892 |
+| `QA4g128_v8k_L24` | 8192 × 24 | grup 128, FP16 | standart | 0.7700 | 0.8341 |
+| `QA4g128_v16k_L24` | 16384 × 24 | grup 128, FP16 | standart | 0.7850 | 0.8565 |
 
-*Kaynak:* `results/v4_colab/lineA_v4_task_eval_v4.csv` (satır 60, 90, 66, 84, 72, 78, 96, 102).
+*Kaynak:* test_v3: `results/v4_colab/lineA_v4_task_eval_v4.csv` (satır 60, 90, 66, 84, 72, 78, 96, 102); dev_v3: `results/v4_colab/lineA_v4_v4_summary.csv` (`normal_em__dev3`, satır 9–16). Final modelin en iyi adımı 7705, durma adımı 10385'tir (Ek C).
 
 Final model olarak `QA4_v8k_L24_e16` seçilmiştir. Seçimde dev_v3 EM'i 0.8150'dir. Model Colab FP32 değerlendirmesinde test_v3'te 0.8565, test_draft'ta 0.9515 EM almıştır. Yerel PC'deki FP32 değerlendirmede (Tablo 5.3) değerler test_draft için 0.9563, test_v3 için 0.8520'dir. İki ölçüm arasında her kümede birer örneklik fark vardır (1/206 = 0.0049, 1/223 = 0.0045). Bu farkın nedeni doğrulanmamıştır (Ek D). 8k × 24 mimarisinin seçilme gerekçesi Bölüm 6.2'de tartışılmıştır.
 
-**Kısıtlı çözümleme.** Final modelde gramer maskesi açıldığında schema_valid test_draft'ta 0.9951'den 1.0000'a, test_v3'te 0.9955'ten 1.0000'a çıkmıştır. Gramerli çözümlemede EM test_draft'ta 0.9515'ten 0.9612'ye yükselmiş, test_v3'te 0.8565'ten 0.8520'ye düşmüştür. test_v3'teki bu tek örneklik fark (0.0045), nedeni doğrulanmamış ölçüm farkıyla aynı büyüklüktedir. Bu nedenle anlamlı bir kalite kaybı olarak yorumlanmamıştır. Kısıtlı çözümlemenin asıl kazanımı, tüm modellerde schema_valid = 1.0000 garantisidir.
+**Kısıtlı çözümleme.** Final modelde gramer maskesi açıldığında schema_valid test_draft'ta 0.9951'den 1.0000'a, test_v3'te 0.9955'ten 1.0000'a çıkmıştır. Gramerli çözümlemede EM test_draft'ta 0.9515'ten 0.9612'ye yükselmiş, test_v3'te 0.8565'ten 0.8520'ye düşmüştür. test_v3'teki bu tek örneklik fark (0.0045), nedeni doğrulanmamış ölçüm farkıyla aynı büyüklüktedir. Bu nedenle anlamlı bir kalite kaybı olarak yorumlanmamıştır. Kısıtlı çözümlemenin asıl kazanımı, final modelde değerlendirilen kümelerde schema_valid'in 1.0000 ölçülmesidir. Bu bir garanti değildir: DFA her adımda geçerli bir önek üretilmesini sağlar, ancak çıktı uzunluk sınırına ulaşmadan tamamlanmazsa JSON yarım kalabilir. Nitekim karışık hassasiyetli bir PTQ modelinde (`ptq_A2_v8k_L24_g128_i8L0_23_v4.bin`) 20 örneğin 15'inde çıktı şemaya uymamıştır; Python ve C çıktıları aynı olduğu hâlde JSON 48 token sınırında tamamlanmamıştır (`ternary_constrained_check.csv`, satır 142–161).
 
 ## 5.5 Hat B: Genel Dil Modelleme Sonuçları
 
@@ -834,16 +840,16 @@ Tablo 5.6, tüm Hat B adaylarını ana protokolde (ctx 1024 / stride 512) bpb'ye
 
 **Tablo 5.7.** Hat B adaylarının vocab × katman hız–kalite karşılaştırması.
 
-| Vocab × katman | Parametre | Damıtma bpb (1024) | QAT bpb (1024) | QAT-1B bpb (1024) | Damıtma bpb (2048) | QAT bpb (2048) | QAT-1B bpb (2048) | Boyut (MiB) | PC tok/s |
+| Vocab × katman | Parametre | Damıtma bpb (1024) | QAT bpb (1024) | QAT-1B bpb (1024) | Damıtma bpb (2048) | QAT bpb (2048) | QAT-1B bpb (2048) | Boyut (MiB) | Hat A şekil ref. PC tok/s |
 |---|---|---|---|---|---|---|---|---|---|
-| 8192 × 30 | 110922048 | 1.0856 | 1.4131 | ölçülmedi | 1.0518 | 1.4171 | ölçülmedi | 30.57 | ölçülmedi |
-| 8192 × 24 | 89681472 | 1.1684 | 1.4467 | 1.2536 | 1.1393 | 1.4533 | 1.4917 | 25.36 | 67.96 |
-| 8192 × 20 | 75521088 | 1.2506 | 1.4810 | ölçülmedi | 1.2239 | 1.4914 | ölçülmedi | 21.89 | 79.25 |
-| 16384 × 30 | 115640640 | 1.0161 | 1.3401 | ölçülmedi | 0.9863 | 1.3416 | ölçülmedi | 35.10 | 48.31 |
-| 16384 × 24 | 94400064 | 1.0963 | 1.3885 | ölçülmedi | 1.0708 | 1.4003 | ölçülmedi | 29.89 | ölçülmedi |
-| 16384 × 20 | 80239680 | 1.1813 | 1.4312 | ölçülmedi | 1.1575 | 1.4434 | ölçülmedi | 26.42 | ölçülmedi |
+| 8192 × 30 | 110922048 | 1.0856 | 1.4131 | ölçülmedi | 1.0518 | 1.4171 | ölçülmedi | 30.57 | 64.68 |
+| 8192 × 24 | 89681472 | 1.1684 | 1.4467 | 1.2536 | 1.1393 | 1.4533 | 1.4917 | 25.36 | 79.35 |
+| 8192 × 20 | 75521088 | 1.2506 | 1.4810 | ölçülmedi | 1.2239 | 1.4914 | ölçülmedi | 21.89 | 87.14 |
+| 16384 × 30 | 115640640 | 1.0161 | 1.3401 | ölçülmedi | 0.9863 | 1.3416 | ölçülmedi | 35.10 | 55.07 |
+| 16384 × 24 | 94400064 | 1.0963 | 1.3885 | ölçülmedi | 1.0708 | 1.4003 | ölçülmedi | 29.89 | 64.95 |
+| 16384 × 20 | 80239680 | 1.1813 | 1.4312 | ölçülmedi | 1.1575 | 1.4434 | ölçülmedi | 26.42 | 72.83 |
 
-*Kaynak:* `results/main_table.md`, `results/main_table_B_sub.csv`. "QAT-1B bpb (2048)" sütunundaki tek değer `results/qat_bpb.csv` satır 8'den eklenmiştir. "QAT" sütunları ilk QAT kuyruğudur (her biri yaklaşık 100M token). Boyut, v3 `.bin` dosyasının boyutudur. PC hızı `runt` ile tek iş parçacığında ölçülmüştür. Bu değerler başka modellerin `.bin` dosyalarıyla şekil eşleşmesi yoluyla yazılmıştır (Ek B.4).
+*Kaynak:* `results/main_table.md`, `results/main_table_B_sub.csv`. "QAT" sütunları ilk QAT kuyruğudur (her biri yaklaşık 100M token). Boyut, v3 `.bin` dosyasının boyutudur. Son sütun, aynı şekildeki Hat A `.bin` dosyasının (`QA_<vocab>_L<katman>_t2.bin`) PC hızıdır. 8k × 24 dışındaki Hat B adaylarının `.bin` dosyası yoktur; tutarlılık için tüm satırlarda bu referans verilmiştir (8k × 24 Hat B `.bin` dosyalarının kendi hızları Tablo 5.2'dedir) (`runt`, tek iş parçacığı, 2026-12-18); ölçülen modelin hızı değil, şeklin kaba bir referansıdır (Ek B.4).
 
 ![Şekil 5.2. Hat B'de altı vocab × katman mimarisi için FP damıtma ve ternary QAT bpb değerleri (ctx 1024 / stride 512). Düşük değer daha iyidir. Kesikli çizgi orijinal modeldir. Kaynak: lineB_bpb_ctx1024.csv.](tez/figures/sekil_5_2_hatB_bpb.png)
 
@@ -853,8 +859,8 @@ Hat B'nin özet bulguları şunlardır:
 
 - **ctx 2048 protokolünde başlangıç adımları:** Orijinal model 0.890559 bpb almıştır. Eğitimsiz sözlük küçültme bu değeri 16384'te 1.061947'ye, 8192'de 1.258128'e çıkarmıştır. Damıtmasız budama (49152 sözlük) L24'te 1.318305, L20'de 2.009835, L15'te 3.183828 bpb vermiştir.
 - **100M token damıtma (ctx 2048):** Sözlük ve budama sonrasında 100007936 token damıtma ile bpb değerleri şöyle olmuştur: `B_v16k_L30` 0.986273, `B_v16k_L24` 1.070771, `B_v8k_L30` 1.051780, `B_v8k_L24` 1.139313, `B_v16k_L20` 1.157498, `B_v8k_L20` 1.223929. Öğretmensiz, yalnızca CE ile eğitilen `B_v16k_L24_CEonly` 1.054176 bpb ile aynı bütçedeki KD'li `B_v16k_L24`'ün (1.070771) biraz önünde kalmıştır. Aynı eğilim ctx 1024'te de görülmüştür (1.080603'e karşı 1.096337).
-- **1B token kademeli QAT:** ctx 1024 protokolünde 8k × 24 modeli 1.253621 bpb'ye inmiş ve FP damıtma modeline (1.168405) belirgin biçimde yaklaşmıştır. Eski QAT'ın değeri 1.446729'dur. Ancak ctx 2048 protokolünde aynı model 1.491683 bpb (token_ppl 36.7357) vermiştir ve eski QAT'tan (1.453300) daha kötüdür. Model seq_len = 1024 ile eğitildiği için eğitim bağlamının dışında bozulmaktadır.
-- **Ternary PTQ:** Eğitimsiz ternary PTQ, `B_v8k_L24`'te 6.9497 (t_row) ve 7.0681 (t_row_a8) bpb, 16k temel modelde 7.4399 bpb (satır ölçek + int8 aktivasyon) vermiştir. Bu değerlerle model tamamen bozulmuştur.
+- **1B token kademeli QAT:** ctx 1024 protokolünde 8k × 24 modeli 1.253621 bpb'ye inmiş ve FP damıtma modeline (1.168405) belirgin biçimde yaklaşmıştır. Eski QAT'ın değeri 1.446729'dur. Ancak ctx 2048 protokolünde aynı model 1.491683 bpb (token_ppl 36.7357) vermiştir ve eski QAT'tan (1.453300) daha kötüdür. Eski QAT da seq_len = 1024 ile eğitildiğinden bu bozulmanın nedeni yalnızca eğitim bağlamı olamaz; token bütçesi ve kademeli geçişin etkisi ayrıştırılmamıştır.
+- **Ternary PTQ:** Eğitimsiz ternary PTQ, `B_v8k_L24`'te 6.9497 (t_row) ve 7.0681 (t_row_a8) bpb, damıtılmış `B_v16k_L30`'da 5.5828 ve 5.6158 bpb vermiştir (hepsi ctx 1024 / stride 512). Ayrı bir protokolde (ctx 2048 / stride 1024) ve farklı bir modelde, damıtmasız 16k temel modelde ternary PTQ 7.4399 bpb vermiştir (`qat.csv`, satır 8). Bu değerlerle model tamamen bozulmuştur.
 
 ## 5.6 Bellek Bütçesi
 
@@ -873,7 +879,7 @@ Hat B'nin özet bulguları şunlardır:
 
 *Kaynak:* `results/ternary_size.csv`, satır 2–7.
 
-Kart üzerinde ölçülen bütçeye göre, 8k × 24 modeli seq_len = 128 ile (4.500 MiB KV önbelleği dahil) toplam 30.244 MiB (31712967 bayt) PSRAM kullanmaktadır. "ternary" yapılandırmasında yükleme sonrası 1841465 bayt boş kalır, 524288 bayt rezerv vardır. Ağ tamponları içeren "demo" yapılandırmasında toplam rezerv 1572864 bayttır (524288 bayt LLM + 1048576 bayt ağ). Bu rezerv düşüldüğünde net marj 268601 bayttır (≈ 0.26 MiB). Model yine de yüklenmektedir (`load_ok = True`). Buna karşılık v4 grup-128 FP16 ölçekli model (26.260 MiB ağırlık), "ternary" yapılandırmasında sığmakta (31.140 MiB kullanım, 901433 bayt boş), ancak "demo" yapılandırmasında sığmamaktadır (`load_ok = False`).
+`esp_mem_budget.py` ile hesaplanan bütçeye göre (kartta ölçülmüş tüketim değildir), 8k × 24 modeli seq_len = 128 ile (4.500 MiB KV önbelleği dahil) toplam 30.244 MiB (31712967 bayt) PSRAM kullanmaktadır. "ternary" yapılandırmasında yükleme sonrası 1841465 bayt boş kalır, 524288 bayt rezerv vardır. Ağ tamponları içeren "demo" yapılandırmasında toplam rezerv 1572864 bayttır (524288 bayt LLM + 1048576 bayt ağ; LLM rezervi tokenizer ve gramer tablolarını kapsar, `llm_reserve_covers_tok_grammar = True`). Betiğin yükleme koşuluna göre teorik marj 33554432 − 4718592 (KV) − 1572864 (rezerv) − 26595840 (model) = 667136 bayttır (≈ 0.64 MiB) ve model yüklenir (`load_ok = True`). Bütçe satırındaki model `QA_v8k_L24_t2.bin`'dir; final model aynı boyuttadır (26595840 bayt). Buna karşılık v4 grup-128 FP16 ölçekli model (26.260 MiB ağırlık), "ternary" yapılandırmasında sığmakta (31.140 MiB kullanım, 901433 bayt boş), ancak "demo" yapılandırmasında sığmamaktadır (`load_ok = False`).
 
 ## 5.7 Doğrulama Sonuçları
 
@@ -881,9 +887,24 @@ Kart üzerinde ölçülen bütçeye göre, 8k × 24 modeli seq_len = 128 ile (4.
 
 **Kart ile PC eşleşmesi.** Hat B serbest metin testinde ilk denemede yalnızca 6/12 eşleşme alınmıştır. `llm_math.h` düzeltmesinden sonra (commit `b985e8e`) Hat B'de 12/12, Hat A v4'te 40/40 eşleşme sağlanmıştır. Denetim düzeltmeleri döneminde yapılan kart yeniden koşusunda da Hat A v4 için 40/40 eşleşme alınmıştır. Bu koşunun hangi donanım yazılımı derlemesiyle yapıldığı kayıtlı değildir.
 
-**PC host derlemesi ile PC referansı.** Tablo 5.9, donanım yazılımının PC'de derlenmiş hâlinin `runt.exe` ile karşılaştırmasını gösterir. Her test, `95c9d55` commit'inden (2026-12-03 16:06:04 +0300) önce ve sonra birer kez koşulmuştur. Tüm koşularda tüm durumlar özdeş çıkmıştır.
+**Kartta çalışan dosyanın görev kalitesi.** HF değerlendirmeleri fp32 gömmeyle yapılır, oysa kart int8 gömmeli `.bin` dosyasını çalıştırır. Bu farkı ölçmek için kartla token düzeyinde aynı çıktıyı veren PC C motoru (`runt.exe`), final `.bin` dosyasıyla test kümelerinin tamamında koşturulmuştur (`eval/c_task_eval.py`). Tablo 5.9 sonuçları verir.
 
-**Tablo 5.9.** PC host derlemesi ile PC referansının eşleşme testleri (2026-12-03).
+**Tablo 5.9.** Final `.bin` dosyasının PC C motorundaki görev kalitesi (int8 gömme, 64 token sınırı).
+
+| Küme | Kip | n | json_valid | schema_valid | EM | intent | slot F1 |
+|---|---|---|---|---|---|---|---|
+| test_draft | gramersiz | 206 | 1.0000 | 0.9951 | 0.9515 | 0.9951 | 0.9694 |
+| test_draft | gramerli | 206 | 1.0000 | 1.0000 | 0.9563 | 0.9951 | 0.9710 |
+| test_v3 | gramersiz | 223 | 1.0000 | 0.9910 | 0.8520 | 0.9641 | 0.9073 |
+| test_v3 | gramerli | 223 | 1.0000 | 1.0000 | 0.8520 | 0.9641 | 0.9098 |
+
+*Kaynak:* `results/c_task_eval.csv` (model SHA-256 `f18e5097…`). Tahminler `results/preds/c_task_eval_*.jsonl` dosyalarındadır.
+
+En uzun üretim 37 token olduğundan kartın 48 token sınırı bu kümelerde sonucu etkilemez. test_v3'te C motoru gramerli kipte 0.8520 EM almıştır; HF fp32 gömmeyle ölçülen gramersiz değer 0.8565'tir. Kart, bu motorla Hat A'nın 20 istemi × 2 kipinde birebir aynı token dizisini ürettiğinden (40/40), bu değerler kartta beklenen kaliteyi gösterir; ancak tüm kümeler kartın kendisinde koşturulmamıştır.
+
+**PC host derlemesi ile PC referansı.** Tablo 5.10, donanım yazılımının PC'de derlenmiş hâlinin `runt.exe` ile karşılaştırmasını gösterir. Her test, `95c9d55` commit'inden (2026-12-03 16:06:04 +0300) önce ve sonra birer kez koşulmuştur. Tüm koşularda tüm durumlar özdeş çıkmıştır.
+
+**Tablo 5.10.** PC host derlemesi ile PC referansının eşleşme testleri (2026-12-03).
 
 | CSV | Koşu zamanı | Sonuç | Commit'e göre |
 |---|---|---|---|
@@ -900,25 +921,29 @@ Bu koşular sırasında çalışma ağacında commit'lenmemiş değişiklikler b
 
 ## 5.8 Çıkarım Hızı
 
-**PC.** `runt.exe` (tek iş parçacığı, `RUNT_MATMUL=1`) ile ölçülen medyan hızlar şöyledir: 8k × 24'te 67.96 tok/s, 8k × 20'de 79.25 tok/s, 16k × 30'da 48.31 tok/s. LUT4 kipinde 8k × 20 modeli 29.67 tok/s'ye ulaşmıştır.
+**PC.** `runt.exe` (tek iş parçacığı, `RUNT_MATMUL=1`, 64 token, 3 tekrarın medyanı) ile 2026-12-18'de güncel derlemeyle ölçülen hızlar şöyledir: final model (8k × 24) 77.40 tok/s, Hat B 1B modeli 79.15 tok/s, 8k × 20 modelleri 87.14 ve 91.97 tok/s, 16k × 30 modelleri 54.40 ve 55.07 tok/s (`ternary_c_speed.csv`). Aynı .bin'in tekrarları arasında da 67.02–78.16 aralığında sapma görülmüştür; bu PC ölçümleri kaba bir karşılaştırma içindir. Önceki derlemeyle Kasım 2026'da ölçülen değerler (8k × 24'te 67.96, 8k × 20'de 79.25, 16k × 30'da 48.31 tok/s; LUT4 kipinde 8k × 20'de 29.67 tok/s) aynı dosyadadır.
 
-**ESP32-P4.** Kart hızının optimizasyon adımlarına göre değişimi Şekil 5.3'te verilmiştir. Tüm adımlarda kart çıktıları PC ile 40/40 eşleşmiştir:
+**ESP32-P4.** Kart hızının optimizasyon adımlarına göre değişimi Şekil 5.3'te verilmiştir. Tüm adımlarda kart çıktıları o adımın PC referansıyla 40/40 eşleşmiştir. Seri loglar modelin adını yazmadığından her koşunun modeli, log tokenları eski ve yeni PC referanslarıyla karşılaştırılarak belirlenmiştir (`results/esp_run_models.csv`): ilk iki adım eski v2 modeliyle (`QA_v8k_L24_t2.bin`), sonrakiler final modelle yapılmıştır. İki model aynı şekle (8192 × 24) sahiptir, ancak adımlar arasında model, tokenizer ve istem token dizileri de değiştiği için bu bir kontrollü ablasyon değildir:
 
 - TMAC, 2 çekirdek, öneksiz: medyan 1.561 tok/s (min 1.547, max 1.575).
 - TMAC ve önek KV önbelleği: medyan 1.7695 tok/s (min 1.751, max 1.787).
 - PIE SIMD ve önek KV önbelleği: medyan 2.834 tok/s (min 2.787, max 2.879).
 - `llm_math.h` sonrası Hat A v4: medyan 2.902 tok/s (min 2.854, max 2.947).
-- Denetim dönemi yeniden koşusu, Hat A v4: 40 koşunun medyanı 2.885 tok/s (min 2.838, max 2.929). Yalnızca 20 gramerli koşunun medyanı 2.8785, 20 düz koşunun medyanı 2.8905 tok/s'dir.
+- 2026-12-03 koşusu (`serial_20261203_155105.log`), Hat A v4: 40 koşunun medyanı 2.885 tok/s (min 2.838, max 2.929).
+- 2026-12-03 ikinci koşu (`serial_20261203_165346.log`): 40 koşunun medyanı 2.8855; gramerli 20 koşunun medyanı 2.8785, gramersiz 20 koşunun medyanı 2.89 tok/s.
+- 2026-12-18, güncel kaynaktan derlenmiş donanım yazılımı (`serial_20261218_035658.log`, ana tablonun kaynağı): 40 koşunun medyanı 2.886; gramerli 2.8785 (tabloda 2.878), gramersiz 2.89 tok/s.
 
-Aynı donanım yazılımıyla Hat B (`QB_v8k_L24_1B_ramp`) 12/12 eşleşme ve medyan 2.904 tok/s hıza ulaşmıştır (min 2.876, max 2.913).
+Hat B (`QB_v8k_L24_1B_ramp`) ilk olarak 2026-11-27'de `llm_math.h` sonrası derlemeyle 12/12 eşleşme ve medyan 2.904 tok/s (min 2.876, max 2.913) vermiştir (`serial_20261127_003449.log`). 2026-12-18'de güncel kaynaktan derlenen donanım yazılımıyla yeniden koşturulmuş, yine 12/12 eşleşmiş ve medyan 2.891 tok/s (min 2.862, max 2.9) ölçülmüştür (`serial_20261218_023703.log`); ana tablo bu koşuyu kullanır.
 
-![Şekil 5.3. ESP32-P4 kartında Hat A çıkarım hızının optimizasyon adımlarına göre değişimi (her çubuk 40 koşunun medyanı, tüm adımlarda kart = PC 40/40). Kaynak: esp_compare.csv.](tez/figures/sekil_5_3_esp_hiz.png)
+Aynı gün, eski v2 Hat A modeli (`QA_v8k_L24_t2.bin`) de güncel donanım yazılımıyla kartta koşturulmuş, 40/40 eşleşmiş ve 40 koşunun medyanı 2.885 tok/s olmuştur (gramerli 20 koşu 2.8755, gramersiz 20 koşu 2.887; `serial_20261218_015331.log`). Bu değer final modelin aynı günkü 40 koşu medyanına (2.886) çok yakındır. Aynı model eski donanım yazılımıyla 1.561 ve 1.7695 tok/s verdiği için Şekil 5.3'teki ilk iki adımın düşük hızı büyük ölçüde model farkından değil, donanım yazılımı farkından gelmektedir.
 
-*Şekil 5.3. ESP32-P4 kartında Hat A çıkarım hızının optimizasyon adımlarına göre değişimi (her çubuk 40 koşunun medyanı, tüm adımlarda kart = PC 40/40). Kaynak: esp_compare.csv.*
+![Şekil 5.3. ESP32-P4 kartında Hat A çıkarım hızının optimizasyon adımlarına göre değişimi (her çubuk 40 koşunun medyanı, tüm adımlarda kart = PC 40/40; ilk iki adım eski v2 modeliyle yapılmıştır, kontrollü ablasyon değildir). Kaynak: esp_compare.csv, esp_run_models.csv.](tez/figures/sekil_5_3_esp_hiz.png)
 
-Tablo 5.10, kart üzerindeki yalıtılmış `LLM_BENCH` ölçümlerini verir. Bu ölçümlerde çekirdek sayısının ve çekirdek türünün etkisi ayrı ayrı görülebilir.
+*Şekil 5.3. ESP32-P4 kartında Hat A çıkarım hızının optimizasyon adımlarına göre değişimi (her çubuk 40 koşunun medyanı, tüm adımlarda kart = PC 40/40; ilk iki adım eski v2 modeliyle yapılmıştır, kontrollü ablasyon değildir). Kaynak: esp_compare.csv, esp_run_models.csv.*
 
-**Tablo 5.10.** Kart üzerinde 1 ve 2 çekirdek ile TMAC ve PIE karşılaştırması.
+Tablo 5.11, kart üzerindeki yalıtılmış `LLM_BENCH` ölçümlerini verir. Bu ölçümlerde çekirdek sayısının ve çekirdek türünün etkisi ayrı ayrı görülebilir.
+
+**Tablo 5.11.** Kart üzerinde 1 ve 2 çekirdek ile TMAC ve PIE karşılaştırması.
 
 | Kart koşusu | Hat | Çekirdek | 1 çekirdek (tok/s) | 2 çekirdek (tok/s) | 2/1 hızlanma | PIE/TMAC (2 çekirdek) |
 |---|---|---|---|---|---|---|
@@ -935,7 +960,7 @@ Tablo 5.10, kart üzerindeki yalıtılmış `LLM_BENCH` ölçümlerini verir. Bu
 
 Demo sunucusunun duman testinin son koşusunda 60/60 senaryo geçmiştir. Bu senaryoların 22'si PC modeli simülasyonu, 27'si oda haritası testidir. Kalan 11'i, `demo/smoke_test.py` betiğinin sabit istatistiklerle gönderdiği simüle ESP POST istekleridir. Bu 11 istek gerçek karttan gelmemektedir. Gerçek kartla Wi-Fi ve HTTP üzerinden ölçülen uçtan uca süreler Tablo 5.11'de verilmiştir.
 
-**Tablo 5.11.** ESP32-P4 uçtan uca gecikme özeti (14 komut × 3 tekrar, n = 42).
+**Tablo 5.12.** ESP32-P4 uçtan uca gecikme özeti (14 komut × 3 tekrar, n = 42).
 
 | Bileşen | CSV sütunu | Medyan | Min | Max | Birim |
 |---|---|---|---|---|---|
@@ -957,11 +982,25 @@ Demo sunucusunun duman testinin son koşusunda 60/60 senaryo geçmiştir. Bu sen
 
 *Kaynak:* `results/e2e_latency.csv`, satır 44 (medyan), 45 (min), 46 (max).
 
-![Şekil 5.4. Uçtan uca sürenin bileşenleri (medyan, n = 42). Sürenin neredeyse tamamı kart üzerindeki model üretimidir. Kaynak: e2e_latency.csv.](tez/figures/sekil_5_4_e2e.png)
+![Şekil 5.4. Uçtan uca sürenin bileşenleri (medyan, n = 42). Her bileşenin medyanı ayrı hesaplanmıştır; medyanlar toplanamaz. Model üretimi medyanı (10064.75 ms), toplam süre medyanına (10131.25 ms) yakındır. Kaynak: e2e_latency.csv.](tez/figures/sekil_5_4_e2e.png)
 
-*Şekil 5.4. Uçtan uca sürenin bileşenleri (medyan, n = 42). Sürenin neredeyse tamamı kart üzerindeki model üretimidir. Kaynak: e2e_latency.csv.*
+*Şekil 5.4. Uçtan uca sürenin bileşenleri (medyan, n = 42). Her bileşenin medyanı ayrı hesaplanmıştır; medyanlar toplanamaz. Model üretimi medyanı (10064.75 ms), toplam süre medyanına (10131.25 ms) yakındır. Kaynak: e2e_latency.csv.*
 
 # 6. TARTIŞMA
+
+İki hattın aynı sıkıştırma adımlarındaki durumu Tablo 6.1'de yan yana verilmiştir. Hat A'nın sözlük satırı v2 zincirinden, diğer Hat A satırları v4 zincirindendir; kart satırında Hat A gramerli, Hat B gramersiz koşulmuştur.
+
+**Tablo 6.1.** Hat A ve Hat B'nin ana aşamalardaki özet değerleri.
+
+| Aşama | Hat A test_v3 EM | Hat A draft EM | Hat B bpb ctx1024 | Hat B bpb ctx2048 | Boyut (MiB) | Kart tok/s (A / B) | Kart = PC (A / B) |
+|---|---|---|---|---|---|---|---|
+| Orijinal model | ölçülmedi | 0.0000 | 0.9151 | 0.8906 | 256.6 | sığmaz / sığmaz | uygulanamaz / uygulanamaz |
+| Sözlük küçültme (8192 × 30) | ölçülmedi | 0.9126 | ölçülmedi | 1.2581 | 211.6 | sığmaz / sığmaz | uygulanamaz / uygulanamaz |
+| Damıtma (8192 × 24) | 0.9148 | 0.9709 | 1.1684 | 1.1393 | 171.1 | sığmaz / sığmaz | uygulanamaz / uygulanamaz |
+| Ternary QAT (final) | 0.8565 | 0.9515 | 1.2536 | 1.4917 | 25.36 | kart satırında / kart satırında | kart satırında / kart satırında |
+| ESP32-P4 kartı | 0.8520 | 0.9563 | ölçülmedi | ölçülmedi | 25.36 | 2.878 / 2.891 | 20/20 / 12/12 |
+
+*Kaynak:* `results/main_table_A.csv`, `results/main_table_B.csv` (Tablo 5.1 ve 5.2'nin ilgili satırları). Hat A kart satırının kalitesi PC C motorundandır (Tablo 5.9).
 
 ## 6.1 Ternary PTQ Neden Başarısız Oldu ve QAT Neden Gerekliydi?
 
@@ -980,14 +1019,14 @@ Mimari seçimdeki belirleyici kısıt, modelin 32 MiB PSRAM'e KV önbelleği ve 
 
 - 16k × 30 ternary dosya (35.103 MiB) 32 MiB'a hiç sığmaz. 16k × 24 (29.895 MiB) ağırlık olarak sığar, ancak seq_len = 128 KV önbelleği (4.5 MiB) eklenince toplam bütçeyi aşar.
 - 8k × 24 (25.364 MiB) ve 16k × 20 (26.423 MiB), seq_len = 128 ile PSRAM'e sığan başlıca adaylardır.
-- Kalite açısından v4 adaylarından `QA4_v16k_L24` (0.8610) ile `QA4_v8k_L24_e16` (0.8565) çok yakındır. 16k × 24 kalitede biraz önde olsa da karta sığmamaktadır. 8k × 24 ise hem daha küçüktür hem de Wi-Fi/demo ağ tamponlarıyla birlikte PSRAM'e sığmaktadır. Bu nedenle 8k × 24 final kart modeli seçilmiştir.
-- Demo yapılandırmasında marj dardır: rezervler düşüldükten sonra yalnızca 268601 bayt (≈ 0.26 MiB) boş kalmaktadır. Daha büyük bir model veya daha uzun bağlam için yer yoktur.
+- Seçim kümesi dev_v3'te v4 adayları arasında en yüksek EM final modele aittir (`QA4_v8k_L24_e16` 0.8150; `QA4_v16k_L24` 0.7700, Tablo 5.5). 8k × 24 ayrıca Wi-Fi/demo ağ tamponlarıyla birlikte PSRAM'e sığmaktadır; 16k × 24'ün dosyası (29.895 MiB) çalışma tamponlarıyla birlikte 32 MiB'a sığmaz (`ternary_size.csv`, satır 3). Bu nedenle 8k × 24 final kart modeli seçilmiştir. test_v3'te 16k × 24 biraz öndedir (0.8610'a karşı 0.8565), ancak seçimde test_v3 kullanılmamıştır.
+- Demo yapılandırmasında marj dardır: yükleme betiğinin hesabına göre KV önbelleği, rezervler ve model düşüldükten sonra 667136 bayt (≈ 0.64 MiB) kalmaktadır (Bölüm 5.6). Daha büyük bir model veya daha uzun bağlam için yer yoktur.
 
-Hat B'de katman sayısının ve sözlüğün azalması bpb'yi kademeli olarak artırır, PC hızını ise yükseltir: 16k × 30 için 48.31 tok/s, 8k × 24 için 67.96 tok/s, 8k × 20 için 79.25 tok/s.
+Hat B'de katman sayısının ve sözlüğün azalması bpb'yi kademeli olarak artırır, aynı şekilli Hat A `.bin` dosyalarıyla ölçülen PC hızı ise yükselir: 16k × 30 için 55.07, 8k × 24 için 79.35, 8k × 20 için 87.14 tok/s (Tablo 5.7; tekrarlar arası sapma birkaç tok/s düzeyindedir).
 
 ## 6.3 Hat B: Uzun Kademeli QAT, Yalnız CE Ablasyonu ve Kalite Sınırları
 
-**Uzun kademeli QAT'ın kazancı.** 8k × 24 mimarisinde 1B tokenlık kademeli QAT, ctx 1024 protokolünde bpb'yi eski QAT'a göre 1.446729'dan 1.253621'e düşürmüştür. Bu değer FP damıtma modeline (1.168405) oldukça yakındır. İlk QAT kuyruğunda altı mimarinin hepsinde FP'den ternary'ye geçiş belirgin bir kayıp yaratmıştır. Örneğin 16k × 30'da bpb 1.016088'den 1.340099'a, 8k × 20'de 1.250550'den 1.481030'a çıkmıştır. 1B kademeli koşu, bu kaybın büyük kısmının eğitim bütçesinden kaynaklandığını göstermektedir.
+**Uzun kademeli QAT'ın kazancı.** 8k × 24 mimarisinde 1B tokenlık kademeli QAT, ctx 1024 protokolünde bpb'yi eski QAT'a göre 1.446729'dan 1.253621'e düşürmüştür. Bu değer FP damıtma modeline (1.168405) oldukça yakındır. İlk QAT kuyruğunda altı mimarinin hepsinde FP'den ternary'ye geçiş belirgin bir kayıp yaratmıştır. Örneğin 16k × 30'da bpb 1.016088'den 1.340099'a, 8k × 20'de 1.250550'den 1.481030'a çıkmıştır. 1B kademeli koşu, bu kaybın büyük kısmının daha uzun ve kademeli eğitimle giderilebildiğini göstermektedir. Ancak bütçe (100M → 1B) ve kademeli geçiş aynı anda değiştiği için kazancın hangi etkenden geldiği ayrıştırılmamıştır.
 
 **KD ile yalnız CE.** Aynı 16k × 24 mimaride ve aynı 100M token bütçesinde, öğretmensiz yalnız CE eğitimi her iki protokolde de KD'li eğitimden biraz daha iyi bpb vermiştir: ctx 2048'de 1.054176'ya karşı 1.070771, ctx 1024'te 1.080603'e karşı 1.096337. Bu sonuç, genel metin tarafında sabit α = 0.5 ve T = 2.0 ağırlıklandırmasının ve küçültülmüş sözlüğe yeniden normalize edilmiş yumuşak hedeflerin, sınırlı bütçede doğrudan CE yakınsamasını yavaşlatabildiğine işaret etmektedir. Genel metin sıkıştırmasında KD hiperparametrelerinin ayrıca ayarlanması gerekir. Bu ablasyon yalnızca Hat B'de yapılmıştır. Hat A için aynı sonuç çıkarılamaz.
 
@@ -995,21 +1034,21 @@ Hat B'de katman sayısının ve sözlüğün azalması bpb'yi kademeli olarak ar
 
 1. **Tekrar döngüleri:** Greedy çözümlemede model aynı cümleyi art arda tekrarlama eğilimindedir. Örnek çıktılar: *"The Roman Empire was a great power that had a great impact on the world."* ve *"The process of photosynthesis is called photosynthesis."*
 2. **Olgusal hatalar:** 89681472 parametreli ve 1.58-bit gövdeli modelde ansiklopedik doğruluk zayıflamıştır. Örnek çıktılar: *"The capital of France is the capital of the United Kingdom."*, *"The largest planet in the solar system is the Sun."* ve *"Albert Einstein was born in 1890 in the United States."*
-3. **Bağlam penceresi sınırı:** Model seq_len = 1024 ile eğitildiği için ctx 2048 protokolünde 1.491683 bpb vermiştir. Bu değer eski QAT'ın 1.453300 değerinden kötüdür. 1B kademeli QAT'ın sağladığı iyileşme yalnızca eğitim bağlamı için geçerlidir.
+3. **Uzun bağlamda kötüleşme:** Yeni model ctx 2048 protokolünde 1.491683 bpb vermiştir; bu değer eski QAT'ın 1.453300 değerinden kötüdür. 1B kademeli QAT'ın sağladığı iyileşme ctx 1024 için gözlenmiştir. Eski QAT da seq_len = 1024 ile eğitildiğinden bu bozulmanın nedeni yalnızca eğitim bağlamı olamaz; token bütçesi ve kademeli geçişin etkisi ayrıştırılmamıştır.
 
 Bu bulgular, 135M ölçeğinde ternary sıkıştırmanın açık uçlu uzun metin üretimi için uygun olmadığını göstermektedir. Buna karşılık Hat A gibi dar alanlı, kısa bağlamlı ve şemayla kısıtlanmış görevlerde çok daha güvenilir sonuç verir.
 
 ## 6.4 Uçtan Uca Süre: Model mi, Ağ mı?
 
-Uçtan uca ölçüm (Tablo 5.11, Şekil 5.4) gecikmenin kaynağını açıkça ortaya koymaktadır. Medyan toplam süre 10131.25 ms'dir. Bunun 10064.75 ms'si kart üzerindeki model üretimidir. Bu süre 4115.75 ms prefill ve 6260.3 ms decode'dan oluşur. Seri aktarım (29.0 ms) ve Wi-Fi üzerinden HTTP gidiş-dönüşü (255.9 ms) toplam süre içinde küçük bir paya sahiptir.
+Uçtan uca ölçüm (Tablo 5.12, Şekil 5.4), 14 seçilmiş komutun üçer tekrarından (n = 42) oluşur. Bileşen medyanları ayrı ayrı hesaplandığından toplanamaz, ancak büyüklükleri gecikmenin kaynağını gösterir: medyan toplam süre (Enter → sunucu alış) 10131.25 ms, model üretimi medyanı 10064.75 ms'dir (prefill 4115.75 ms, decode 6260.3 ms). Seri aktarım (29.0 ms) ve Wi-Fi üzerinden HTTP gidiş-dönüşü (255.9 ms) bunlara göre küçüktür. Toplam süre sunucunun isteği aldığı anda biter; kullanıcının yanıtı gördüğü süre `to_reply_ms` medyanıdır (10216.75 ms).
 
-Dolayısıyla ESP32-P4 + ESP32-C6 yerel Wi-Fi mimarisi darboğaz değildir. Tepki süresini kısaltmanın yolu, cihaz üstü prefill ve decode hızını artırmaktır. Prefill süresinin toplamın yaklaşık %40'ı olması dikkat çekicidir. llama2.c tabanlı motorda prefill de konum konum, her token için ayrı bir ileri geçişle yapılmaktadır. Sabit önek önbelleği yalnızca ortak şablonu atlar, komutun kendisi hâlâ token token işlenir. Prefill'in birden çok konumu birlikte işleyen toplu (batched) matris çarpımıyla hızlandırılması bu nedenle önemli bir iyileştirme fırsatıdır.
+Dolayısıyla ESP32-P4 + ESP32-C6 yerel Wi-Fi mimarisi darboğaz değildir. Tepki süresini kısaltmanın yolu, cihaz üstü prefill ve decode hızını artırmaktır. Prefill medyanının toplam süre medyanının yaklaşık %40'ı büyüklüğünde olması dikkat çekicidir. llama2.c tabanlı motorda prefill de konum konum, her token için ayrı bir ileri geçişle yapılmaktadır. Sabit önek önbelleği yalnızca ortak şablonu atlar, komutun kendisi hâlâ token token işlenir. Prefill'in birden çok konumu birlikte işleyen toplu (batched) matris çarpımıyla hızlandırılması bu nedenle önemli bir iyileştirme fırsatıdır.
 
 ## 6.5 Kart–PC Eşleşmesi ve Deterministik Matematik
 
 Gömülü cihazda doğruluğu güvence altına almak için kart çıktılarının PC referansıyla birebir eşleşmesi zorunlu bir doğrulama kapısı olarak kullanılmıştır. Bu kapı olmasaydı, Hat B'deki 6/12 eşleşme bir model hatası mı yoksa platform farkı mı, bunu ayırt etmek mümkün olmazdı.
 
-Ayrışmanın nedeni ilginçtir. `libm` fonksiyonlarındaki 1 ULP'lik farklar Hat A testlerinde (düz ve gramerli) görünmemiş, yalnızca Hat B'nin serbest metin testlerinde ortaya çıkmıştır. Serbest metinde iki aday tokenın olasılıkları neredeyse eşit olduğunda bu küçük fark argmax'ı değiştirir. Ardından sonraki tüm tokenlar farklılaşır. Deterministik `llm_math.h` ile iki platform aynı IEEE işlem dizisini kullanmaya başlamıştır. Sonuçta Hat B'de 12/12, Hat A'da 40/40 eşleşme elde edilmiştir.
+Ayrışmanın olası nedeni ilginçtir. Ayrışma Hat A testlerinde (düz ve gramerli) görülmemiş, yalnızca Hat B'nin serbest metin testlerinde ortaya çıkmıştır. Olası mekanizma şudur: `libm` fonksiyonlarındaki 1 ULP'lik farklar, iki aday tokenın olasılıkları neredeyse eşit olduğunda argmax'ı değiştirebilir. Ayrışma anındaki logitler kaydedilmediğinden bu mekanizma doğrudan gösterilmemiştir. Ardından sonraki tüm tokenlar farklılaşır. Deterministik `llm_math.h` ile iki platform aynı IEEE işlem dizisini kullanmaya başlamıştır. Sonuçta Hat B'de 12/12, Hat A'da 40/40 eşleşme elde edilmiştir.
 
 İki bağımsız kod denetiminden sonra yapılan düzeltmeler (`double` işlemlerinin IEEE `libgcc`'ye yönlendirilmesi, `STRICT_FP` zorlaması, `-ffp-contract=off` koruması ve UB korumaları) bu determinizmin yanlışlıkla bozulmasını önler. Düzeltmelerden önce ve sonra yapılan PC eşleşme testlerinin hepsi özdeş çıkmıştır (Tablo 5.9). Kart yeniden koşusunda da 40/40 eşleşme alınmıştır.
 
@@ -1023,9 +1062,9 @@ Başlangıç planında MQTT düşünülmüş, ancak uygulamada HTTP (`POST /api/
 
 ## 6.7 Benzer Çalışmayla Karşılaştırma: PFor
 
-Aynı çip ailesinde çalışan açık kaynaklı PFor [18] ile karşılaştırma Tablo 6.1'de verilmiştir. PFor değerleri projenin kendi deposundan (`README.md`, kaynak dosyalar, v1.0.1 sürümü), bu tezin değerleri `results/*.csv` dosyalarından alınmıştır. Ayrıntılı karşılaştırma proje deposunda `docs/pfor_comparison.md` dosyasındadır.
+Aynı çip ailesinde çalışan açık kaynaklı PFor [18] ile karşılaştırma Tablo 6.2'de verilmiştir. PFor değerleri projenin kendi deposundan (`README.md`, kaynak dosyalar, v1.0.1 sürümü), bu tezin değerleri `results/*.csv` dosyalarından alınmıştır. Ayrıntılı karşılaştırma proje deposunda `docs/pfor_comparison.md` dosyasındadır.
 
-**Tablo 6.1.** PFor ile bu tezin karşılaştırılması.
+**Tablo 6.2.** PFor ile bu tezin karşılaştırılması.
 
 | Özellik | PFor (v1.0.1) | Bu tez, Hat A (`QA4_v8k_L24_e16`) | Bu tez, Hat B (`QB_v8k_L24_1B_ramp`) |
 |---|---|---|---|
@@ -1035,7 +1074,7 @@ Aynı çip ailesinde çalışan açık kaynaklı PFor [18] ile karşılaştırma
 | Sözlük / kart bağlamı | 32768 / 1024 | 8192 / 128 | 8192 / 128 |
 | Model dosyası | 41972973 bayt | 26595840 bayt (25.364 MiB) | 26595840 bayt |
 | Kart, çip, saat | WT9932P4-Tiny, v1.3, 360 MHz, 16 MB flash | Waveshare ESP32-P4-WIFI6, v3.2, 400 MHz, 32 MB flash | aynı |
-| Kart hızı | ~9 tok/s (protokol belirtilmemiş) | 2.885 tok/s (40 koşu medyanı); `LLM_BENCH` 2.879 | 2.904 tok/s (12 koşu medyanı); `LLM_BENCH` 3.006 |
+| Kart hızı | ~9 tok/s (protokol belirtilmemiş) | 2.878 tok/s (gramerli 20 koşu medyanı; gramersiz 2.890); `LLM_BENCH` 2.879 | 2.891 tok/s (12 koşu medyanı, 2026-12-18; ilk koşuda 2.904); `LLM_BENCH` 3.006 |
 | Görev doğruluğu | Bildirilmemiş (nitel: çoğu zaman anlamsız) | test_v3 (gramerli) EM 0.8520; test_draft EM 0.9612 | Uygulanamaz |
 | WikiText-2 bpb | Bildirilmemiş | ölçülmedi | 1.253621 (ctx 1024 / stride 512) |
 | Kart ↔ PC doğrulama | Bildirilmemiş | 40/40; PC host ↔ `runt` 80/80 + 80/80 | 12/12; PC host ↔ `runt` 120/120 + 120/120 |
@@ -1058,24 +1097,25 @@ Karşılaştırmayı adil okumak için dört uyarı gereklidir:
 
 Bu tezde, FP16 biçimde 256.634 MiB olan SmolLM2-135M-Instruct modeli şu adımlarla 25.364 MiB'a indirilmiştir: sözlük küçültme (49152 → 8192), Block Influence ile katman budama (30 → 24), sözlüğe göre yeniden normalize edilmiş bilgi damıtma ve ternary QAT (2 bit/trit gövde + int8 gömme). Model, 32 MiB PSRAM'li ESP32-P4 kartında internet bağlantısı olmadan çalıştırılmıştır. Başlıca sonuçlar şunlardır:
 
-1. **Görev doğruluğu (Hat A).** v4 verisi ve 16 epoch'luk QAT ile eğitilen `QA4_v8k_L24_e16` modeli, held-out test_v3 kümesinde 0.8565 EM almıştır (intent doğruluğu 0.9641, slot F1 0.9129). Aynı veriyle standart epoch bütçesinde eğitilen `QA4_v8k_L24` 0.8251 EM'de kalmıştır. v2'den v4'e geçişteki büyük sıçramanın ana nedeni veridir. Yeni öğretmenin ayrı katkısı ayrıştırılamamıştır (Bölüm 7.2).
-2. **Şema garantisi.** Bayt DFA tabanlı kısıtlı çözümleme ile tüm değerlendirme kümelerinde schema_valid = 1.0000 sağlanmıştır.
-3. **QAT zorunluluğu.** Eğitimsiz ternary PTQ her iki hatta modeli tamamen çökertmiştir (Hat A'da EM 0.0000, Hat B'de bpb 5.58–7.07). QAT ise kaliteyi büyük ölçüde geri kazandırmıştır.
-4. **Genel dil modelleme (Hat B).** 1B tokenlık kademeli ternary QAT ile 8k × 24 modeli ctx 1024 protokolünde 1.253621 bpb'ye ulaşmıştır. Orijinal model 0.915076, FP damıtma modeli 1.168405 bpb almıştır. Ancak model seq_len = 1024 ile eğitildiğinden ctx 2048'de 1.491683 bpb vermiş ve uzun bağlamda bozulmuştur.
-5. **Kart üzerinde doğru ve ölçülmüş çalışma.** PIE SIMD, iki çekirdek, sabit önek KV önbelleği ve deterministik `llm_math.h` ile kart PC referansıyla Hat A'da 40/40, Hat B'de 12/12 birebir eşleşmiştir. Hız Hat A'da 2.885 tok/s (40 koşu medyanı), Hat B'de 2.904 tok/s'dir.
-6. **Uçtan uca demo.** Wi-Fi, HTTP ve Three.js 3B akıllı ev demosunda 42 denemenin 42'sinde doğru JSON üretilmiş ve sunucuda uygulanmıştır. Medyan toplam süre 10131.25 ms'dir. Bu sürenin 10064.75 ms'si model üretimi, 255.9 ms'si HTTP gidiş-dönüşüdür.
+1. **Görev doğruluğu (Hat A).** v4 verisi ve 16 epoch'luk QAT ile eğitilen `QA4_v8k_L24_e16` modeli (en fazla 16 epoch, erken durdurma, en iyi adım 7705), held-out test_v3 kümesinde HF değerlendirmesinde 0.8565 EM almıştır (intent doğruluğu 0.9641, slot F1 0.9129). Kartta çalışan int8 gömmeli `.bin`, kartla birebir aynı çıktıyı veren PC C motorunda gramerli kipte 0.8520 EM almıştır (`c_task_eval.csv`). Aynı veriyle standart epoch bütçesinde eğitilen `QA4_v8k_L24` 0.8251 EM'de kalmıştır. v2'den v4'e geçişteki sıçramada verinin önemli bir etken olduğuna işaret eden bulgular vardır; ancak öğretmen, seçim ölçütü ve eğitim süresi de değiştiği için bu bir hipotezdir (Bölüm 7.2).
+2. **Şemaya uygunluk.** Bayt DFA tabanlı kısıtlı çözümleme ile final modelde değerlendirilen kümelerin tamamında schema_valid = 1.0000 ölçülmüştür. DFA geçerli önek sağlar; çıktının tamamlanması uzunluk sınırına bağlıdır (Bölüm 5.4).
+3. **PTQ yerine QAT.** İncelenen absmean tabanlı eğitimsiz ternary PTQ yapılandırmaları her iki hatta modeli çökertmiştir (Hat A'da EM 0.0000, Hat B'de bpb 5.58–7.07). QAT ise kaliteyi büyük ölçüde geri kazandırmıştır.
+4. **Genel dil modelleme (Hat B).** 1B tokenlık kademeli ternary QAT ile 8k × 24 modeli ctx 1024 protokolünde 1.253621 bpb'ye ulaşmıştır. Orijinal model 0.915076, FP damıtma modeli 1.168405 bpb almıştır. Ancak ctx 2048'de 1.491683 bpb vermiş ve eski QAT'tan (1.453300) kötü kalmıştır; iki model de seq_len = 1024 ile eğitildiğinden nedeni ayrıştırılmamıştır.
+5. **Kart üzerinde doğru ve ölçülmüş çalışma.** PIE SIMD, iki çekirdek, sabit önek KV önbelleği ve deterministik `llm_math.h` ile kart PC referansıyla Hat A'da 40/40, Hat B'de 12/12 birebir eşleşmiştir. Hız Hat A'da gramerli kipte 2.878, gramersiz kipte 2.890 tok/s (20'şer koşu medyanı), Hat B'de 2.891 tok/s'dir (12 koşu medyanı).
+6. **Uçtan uca demo.** Wi-Fi, HTTP ve Three.js 3B akıllı ev demosunda seçilmiş 14 komutun üçer tekrarında (42 deneme) 42 altın JSON eşleşmesi alınmış, sunucu tüm istekleri hatasız ayrıştırıp işlemiştir. Medyan toplam süre 10131.25 ms, model üretimi medyanı 10064.75 ms, HTTP gidiş-dönüşü medyanı 255.9 ms'dir (medyanlar ayrı hesaplanmıştır).
 
 Sonuç olarak, 135M ölçeğindeki bir dil modeli, uygun sıkıştırma ve dikkatli bir çıkarım motoru ile bir mikrodenetleyicide dar alanlı ve şema kısıtlı bir görevi güvenilir biçimde yerine getirebilmektedir. Açık uçlu genel metin üretimi için ise bu ölçek ve sıkıştırma düzeyi yetersiz kalmaktadır.
 
 ## 7.2 Sınırlılıklar
 
 - **Hız ve gecikme.** Yaklaşık 2.9 tok/s hız, uçtan uca medyan 10131.25 ms gecikmeye karşılık gelir. Bu süre, gerçek zamanlı sesli bir asistan için uzundur.
-- **Bağlam uzunluğu.** PSRAM'in büyük kısmı model ağırlıklarıyla dolduğu için seq_len = 128 sınırı konmuştur. Bu değer tek komut için yeterlidir, ancak çok turlu sohbet için yetersizdir. Demo yapılandırmasında kalan marj yalnızca ≈ 0.26 MiB'tır.
-- **v2 → v4 sıçramasının ayrıştırılması.** test_v3 EM, `QA_v8k_L24`'teki 0.3946'dan `QA4_v8k_L24_e16`'daki 0.8565'e yükselmiştir. Aynı aşamada yalnızca veri zinciri değiştiğinde SFT öğrencisi 0.7489'dan 0.9058'e, damıtma öğrencisi 0.6009'dan 0.9148'e çıkmıştır. Bu nedenle sıçramanın ana nedeni veridir. Ancak v4 damıtmasında veri ve öğretmen birlikte değişmiştir. v4 öğretmeni 0.9327, v2 öğretmeni 0.8296 EM almıştır. (v4 veri + v2 öğretmen) veya (v2 veri + v4 öğretmen) kontrol koşusu yapılmadığından öğretmenin ayrı katkısı ölçülememiştir. SFT'de en iyi checkpoint seçim ölçütü de değişmiştir (v4'te dev_v3 EM). 16 epoch'luk uzatma ayrı bir etkendir (0.8251 → 0.8565).
+- **Bağlam uzunluğu.** PSRAM'in büyük kısmı model ağırlıklarıyla dolduğu için seq_len = 128 sınırı konmuştur. Bu değer tek komut için yeterlidir, ancak çok turlu sohbet için yetersizdir. Demo yapılandırmasında hesaplanan yükleme marjı yalnızca ≈ 0.64 MiB'tır (667136 bayt).
+- **v2 → v4 sıçramasının ayrıştırılması.** test_v3 EM, `QA_v8k_L24`'teki 0.3946'dan `QA4_v8k_L24_e16`'daki 0.8565'e yükselmiştir. Aynı aşamada yalnızca veri zinciri değiştiğinde SFT öğrencisi 0.7489'dan 0.9058'e, damıtma öğrencisi 0.6009'dan 0.9148'e çıkmıştır. Bu, verinin önemli bir etken olduğuna işaret eder. Ancak v4 damıtmasında veri ve öğretmen birlikte değişmiştir. v4 öğretmeni 0.9327, v2 öğretmeni 0.8296 EM almıştır. (v4 veri + v2 öğretmen) veya (v2 veri + v4 öğretmen) kontrol koşusu yapılmadığından öğretmenin ayrı katkısı ölçülememiştir. SFT'de en iyi checkpoint seçim ölçütü de değişmiştir (v4'te dev_v3 EM). 16 epoch'luk uzatma ayrı bir etkendir (0.8251 → 0.8565).
 - **Görülmemiş serbest metin.** `text` ve `label` gibi serbest metin alanlarında eğitimde hiç görülmemiş kelimelerin kopyalanması hâlâ en zor alt kümedir.
-- **test_v3'ün görünürlüğü.** Seçim dev_v3 ile yapılmıştır. Ancak ara adayların test_v3 sonuçları raporlandığı için 16 epoch'luk uzatma ve final model seçimi bu sonuçlar görüldükten sonra yapılmış olabilir. test_v3 bu nedenle hiç dokunulmamış bir test değil, yalnızca raporlama için kullanılmış bir held-out kümedir.
+- **test_v3'ün görünürlüğü.** Kontrol noktası seçimi dev_v3 ile yapılmıştır. Ancak v2 modelinin test_v3 hata analizi v4 veri tasarımına geri bildirim vermiş, ara adayların test_v3 sonuçları da raporlanmıştır. test_v3 bu nedenle yöntem geliştirmede görülmüş bir değerlendirme kümesidir; bağımsız genelleme iddiası için yeni ve dondurulmuş bir test kümesi gerekir. Görülmemiş serbest metin alt kümesinin hata analizi yalnızca v2 modelleri için yapılmıştır; final v4 modelinde yeniden ölçülmemiştir.
 - **Ölçüm kayıtları.** İki FP32 değerlendirme yolu arasındaki tek örneklik farkın nedeni doğrulanmamıştır. Denetim dönemi kart koşusunun hangi donanım yazılımı derlemesiyle yapıldığı kayıtlı değildir. Colab GPU adları ölçüm CSV'lerinde değil, yalnızca proje notlarında yer almaktadır. Ayrıntılar Ek D'dedir.
-- **PC hızlarının bir kısmı şekil eşleşmesiyle verilmiştir.** Bazı modellerin PC hızı, aynı şekildeki başka bir modelin `.bin` dosyasıyla ölçülmüştür. Hızın ağırlık değerlerine bağlı olmadığı varsayımı kod okumasına dayanır, ayrıca ölçülmemiştir (Ek B.4).
+- **Hız ölçümlerinin kapsamı.** PC ve kart hızları yalnız `.bin` olarak dışa aktarılmış modeller için ölçülmüştür; diğer satırlarda "ölçülmedi" yazılmıştır. Kart hızı EOS'ta duran üretimde ölçüldüğü için üretim uzunluğuna bağlıdır; PC hızında aynı dosyanın tekrarları arasında birkaç tok/s sapma vardır.
+- **Kapsam dışı bırakılanlar.** Aynı veriyle eğitilmiş, dil modeli olmayan bir niyet/slot sınıflandırıcısı karşılaştırma tabanı olarak denenmemiştir. Sözlük, budama, damıtma ve QAT adımlarının ayrı ayrı katkısını ölçen kontrollü ablasyonlar v4 zincirinde yapılmamıştır. Farklı tohumlarla tekrarlı eğitim koşuları ve güven aralıkları raporlanmamıştır.
 - **Benzer çalışmalarla karşılaştırma.** PFor ile görev, mimari, çip revizyonu ve ölçüm protokolü farklı olduğundan doğrudan sıralama yapılamaz.
 
 ## 7.3 Gelecek Çalışmalar
@@ -1164,7 +1204,7 @@ Bu tezdeki her sayısal değer, proje deposundaki ölçüm betiklerinin `results
 - Final model seçimi dev_v3 EM 0.8150: `v4_colab/lineA_v4_qat_queue_v4.csv`, satır 7. Colab değerlendirmesi ve gramer: `v4_colab/lineA_v4_task_eval_v4.csv`, satır 90–93.
 - Hat B ctx 2048: `baseline.csv`, satır 5, 14, 15; `pruning_bpb.csv`, satır 9–11; `distill_bpb.csv`, satır 2–8; `distill_queue.csv`, satır 8–14 (100007936 token); `qat_bpb.csv`, satır 5 ve 8. 16k temel ternary PTQ 7.4399: `qat.csv`, satır 8.
 - Bellek bütçesi (30.244 MiB, boş ve rezerv baytlar, `load_ok`): `esp_mem_budget.csv`, satır 9 ve 15. Grup-128 FP16 model: satır 34 ve 40. Dosya bileşenleri: `ternary_size.csv`, satır 6.
-- Kart hızları: `esp_compare.csv`, satır 2–41 (TMAC), 42–81 (+önek), 82–121 (PIE), 134–145 (Hat B), 146–185 (Hat A v4), 186–225 (denetim dönemi).
+- Kart hızları: `esp_compare.csv`, satır 2–41 (TMAC), 42–81 (+önek), 82–121 (PIE), 134–145 (Hat B), 146–185 (Hat A v4), 186–225 ve 226–265 (2026-12-03), 266–305 (v2 Hat A, 2026-12-18), 306–317 (Hat B 1B, 2026-12-18), 318–329 (Hat B eski 100M, 2026-12-18), 330–369 (Hat A final, 2026-12-18; ana tablo her `.bin` için en yeni tam eşleşen koşuyu kullanır). Koşu → model eşlemesi: `results/esp_run_models.csv`.
 - PC eşleşme testleri: `esp_ternary_pc_check.csv`, satır 2002–2081 ve 2082–2161; `esp_lineB_pc_check.csv`, satır 242–361 ve 362–481; `esp_interactive_pc_check.csv`, satır 32010–40011 ve 40012–48013. Önceki tekil kontroller: `esp_ternary_pc_check_prefix.csv` (2026-11-26T17:45:20), `esp_ternary_pc_check_v4model.csv` (2026-11-27T00:18:44), `esp_expected_pc_check.csv` (2026-11-27T00:27:01).
 - PC hızları: `ternary_c_speed.csv`, satır 3, 5, 6, 8.
 - Duman testi 60/60: `demo_smoke.csv`, satır 50–109.
@@ -1184,7 +1224,7 @@ Bu tezdeki her sayısal değer, proje deposundaki ölçüm betiklerinin `results
 
 ## Ek B. Ana Karşılaştırma Tablolarının Tam Hâli
 
-Bu ekteki tablolar `eval/main_table.py` tarafından `results/*.csv` dosyalarından üretilen `results/main_table.md` ile hücre hücre aynıdır. Bölüm 5'teki Tablo 5.1, 5.2 ve 5.7 bu tabloların özet görünümleridir.
+Bu ekteki tablolar `eval/main_table.py` tarafından `results/*.csv` dosyalarından üretilen `results/main_table_{A,B,B_sub}.csv` dosyalarından betikle aktarılmıştır (elle hücre yazılmamıştır). Her hücrenin kaynağı `results/main_table.md` dipnotlarındadır. Bölüm 5'teki Tablo 5.1, 5.2 ve 5.7 bu tabloların özet görünümleridir.
 
 ### B.1 Hat A tam tablosu
 
@@ -1192,53 +1232,37 @@ Bu ekteki tablolar `eval/main_table.py` tarafından `results/*.csv` dosyalarınd
 
 | # | aşama | model/yol | veri | vocab | katman | parametre | format | boyut_MiB | draft_json_valid | draft_EM | draft_intent | draft_slot_f1 | v3_EM | PC_tok_s | kart_tok_s | kart=PC |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 1 orijinal (SFT öncesi) | SmolLM2-135M-Instruct | - | 49152 | 30 | 134515008 | bf16 ölçüm / fp16 boyut | 256.6 | 0.0049 | 0.0000 | 0.0000 | 0.0000 | ölçülmedi | ölçülmedi | ölçülmedi | ölçülmedi |
-| 2 | 2 SFT 135M | checkpoints/sft/smol135_v2 | v2 | 49152 | 30 | 134515008 | bf16 ölçüm / fp16 boyut | 256.6 | 1.0000 | 0.9223 | 0.9854 | 0.9623 | 0.7489 | ölçülmedi | ölçülmedi | ölçülmedi |
-| 3 | 2 SFT 135M | sft/smol135_v4 | v4 | 49152 | 30 | 134515008 | bf16 ölçüm / fp16 boyut | 256.6 | 1.0000 | 0.9612 | 1.0000 | 0.9760 | 0.9058 | ölçülmedi | ölçülmedi | ölçülmedi |
-| 4 | 2 SFT öğretmen 360M | checkpoints/sft/smol360_v2 (SmolLM2-360M-Instruct) | v2 | 49152 | 32 | 361821120 | bf16 ölçüm | ölçülmedi | 1.0000 | 0.9223 | 0.9854 | 0.9576 | 0.8296 | ölçülmedi | ölçülmedi | ölçülmedi |
-| 5 | 2 SFT öğretmen 360M | sft/smol360_v4 (SmolLM2-360M-Instruct) | v4 | 49152 | 32 | 361821120 | bf16 ölçüm | ölçülmedi | 1.0000 | 0.9417 | 1.0000 | 0.9660 | 0.9327 | ölçülmedi | ölçülmedi | ölçülmedi |
-| 6 | 3 vocab küçültme | checkpoints/vocab16384/smol135_v2 | v2 | 16384 | 30 | 115640640 | bf16 ölçüm / fp16 boyut | 220.6 | 1.0000 | 0.9223 | 0.9854 | 0.9640 | ölçülmedi | ölçülmedi | ölçülmedi | ölçülmedi |
-| 7 | 3 vocab küçültme | checkpoints/vocab8192/smol135_v2 | v2 | 8192 | 30 | 110922048 | bf16 ölçüm / fp16 boyut | 211.6 | 1.0000 | 0.9126 | 0.9806 | 0.9538 | ölçülmedi | ölçülmedi | ölçülmedi | ölçülmedi |
-| 8 | 4 budama (distillation yok) | checkpoints/pruned/v8192_smol135v2_L24 | v2 | 8192 | 24 | 89681472 | bf16 ölçüm / fp16 boyut | 171.1 | 0.9709 | 0.4612 | 0.9223 | 0.6104 | ölçülmedi | ölçülmedi | ölçülmedi | ölçülmedi |
-| 9 | 5 distillation | checkpoints/distill/A2_v8k_L24 | v2 | 8192 | 24 | 89681472 | bf16 ölçüm / fp16 boyut | 171.1 | 1.0000 | 0.9126 | 0.9757 | 0.9448 | 0.6009 | ölçülmedi | ölçülmedi | ölçülmedi |
-| 10 | 5 distillation | distill/A4_v8k_L24 | v4 | 8192 | 24 | 89681472 | bf16 ölçüm / fp16 boyut | 171.1 | 1.0000 | 0.9709 | 1.0000 | 0.9829 | 0.9148 | ölçülmedi | ölçülmedi | ölçülmedi |
-| 11 | 6 PTQ ternary (eğitimsiz) | distill/A2_v16k_L30 -> ptq_A2_v16k_L30_row_t2.bin | v2 | 16384 | 30 | 115640640 | ternary t2 (satır ölçek) + int8 aktivasyon, ölçüm fp32 | 35.10 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | ölçülmedi | 48.31 | ölçülmedi | ölçülmedi |
-| 12 | 6 PTQ int8_row | checkpoints/distill/A2_v8k_L24/best | v2 | 8192 | 24 | 89681472 | PTQ int8 (row), akt=fp32, emb=fp32, ölçüm fp32 | 85.9 | 1.0000 | 0.9223 | 0.9806 | 0.9501 | 0.5964 | ölçülmedi | ölçülmedi | ölçülmedi |
-| 13 | 6 PTQ int4_row | checkpoints/distill/A2_v8k_L24/best | v2 | 8192 | 24 | 89681472 | PTQ int4 (row), akt=fp32, emb=fp32, ölçüm fp32 | 48.2 | 1.0000 | 0.9029 | 0.9709 | 0.9432 | 0.5022 | ölçülmedi | ölçülmedi | ölçülmedi |
-| 14 | 6 PTQ int4_g64 | checkpoints/distill/A2_v8k_L24/best | v2 | 8192 | 24 | 89681472 | PTQ int4 (g64), akt=fp32, emb=fp32, ölçüm fp32 | 48.2 | 1.0000 | 0.9029 | 0.9757 | 0.9468 | 0.5605 | ölçülmedi | ölçülmedi | ölçülmedi |
-| 15 | 6 PTQ t_row | checkpoints/distill/A2_v8k_L24/best | v2 | 8192 | 24 | 89681472 | PTQ ternary (row), akt=fp32, emb=fp32, ölçüm fp32 | 25.36 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | ölçülmedi | ölçülmedi | ölçülmedi |
-| 16 | 6 PTQ t_row_a8 | checkpoints/distill/A2_v8k_L24/best | v2 | 8192 | 24 | 89681472 | PTQ ternary (row), akt=int8, emb=fp32, ölçüm fp32 | 25.36 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 67.96 | ölçülmedi | ölçülmedi |
-| 17 | 7 ternary QAT | checkpoints/qat/QA_v8k_L24 | v2 | 8192 | 24 | 89681472 | ternary t2 + int8 emb, int8 aktivasyon, ölçüm fp32 | 25.36 | 1.0000 | 0.8689 | 0.9660 | 0.9107 | 0.3946 | 67.96 | ölçülmedi | ölçülmedi |
-| 18 | 7 ternary QAT | qat/QA4_v8k_L24 | v4 | 8192 | 24 | 89681472 | ternary t2 + int8 emb, int8 aktivasyon, ölçüm fp32 | 25.36 | 1.0000 | 0.9466 | 0.9903 | 0.9677 | 0.8251 | 67.96 | ölçülmedi | ölçülmedi |
-| 19 | 7 ternary QAT | qat/QA4_v8k_L24_e16 (FINAL) | v4 | 8192 | 24 | 89681472 | ternary t2 + int8 emb, int8 aktivasyon, ölçüm fp32 | 25.36 | 1.0000 | 0.9515 | 0.9951 | 0.9694 | 0.8565 | 67.96 | ölçülmedi | ölçülmedi |
-| 20 | 8 kısıtlı çözümleme (gramer) | qat/QA4_v8k_L24_e16 + grammar_v2 | v4 | 8192 | 24 | 89681472 | ternary t2 + gramer maskesi, ölçüm fp32 | 25.36 | 1.0000 | 0.9612 | 0.9951 | 0.9744 | 0.8520 | 67.96 | ölçülmedi | ölçülmedi |
-| 21 | 9 ESP32-P4 kartı | QA4_v8k_L24_e16_t2.bin + grammar_v2 (kartta) | v4 | 8192 | 24 | 89681472 | ternary t2 + gramer, kart, ölçüm fp32 | 25.36 | 1.0000 | 0.9612 | 0.9951 | 0.9744 | 0.8520 | 67.96 | 2.878 | 40/40 |
+| 1 | 1 orijinal (SFT öncesi) | SmolLM2-135M-Instruct | - | 49152 | 30 | 134515008 | bf16 ölçüm / fp16 boyut | 256.6 | 0.0049 | 0.0000 | 0.0000 | 0.0000 | ölçülmedi | ölçülmedi | sığmaz | uygulanamaz |
+| 2 | 2 SFT 135M | checkpoints/sft/smol135_v2 | v2 | 49152 | 30 | 134515008 | bf16 ölçüm / fp16 boyut | 256.6 | 1.0000 | 0.9223 | 0.9854 | 0.9623 | 0.7489 | ölçülmedi | sığmaz | uygulanamaz |
+| 3 | 2 SFT 135M | sft/smol135_v4 | v4 | 49152 | 30 | 134515008 | bf16 ölçüm / fp16 boyut | 256.6 | 1.0000 | 0.9612 | 1.0000 | 0.9760 | 0.9058 | ölçülmedi | sığmaz | uygulanamaz |
+| 4 | 2 SFT öğretmen 360M | checkpoints/sft/smol360_v2 (SmolLM2-360M-Instruct) | v2 | 49152 | 32 | 361821120 | bf16 ölçüm | ölçülmedi | 1.0000 | 0.9223 | 0.9854 | 0.9576 | 0.8296 | ölçülmedi | sığmaz | uygulanamaz |
+| 5 | 2 SFT öğretmen 360M | sft/smol360_v4 (SmolLM2-360M-Instruct) | v4 | 49152 | 32 | 361821120 | bf16 ölçüm | ölçülmedi | 1.0000 | 0.9417 | 1.0000 | 0.9660 | 0.9327 | ölçülmedi | sığmaz | uygulanamaz |
+| 6 | 3 vocab küçültme | checkpoints/vocab16384/smol135_v2 | v2 | 16384 | 30 | 115640640 | bf16 ölçüm / fp16 boyut | 220.6 | 1.0000 | 0.9223 | 0.9854 | 0.9640 | ölçülmedi | ölçülmedi | sığmaz | uygulanamaz |
+| 7 | 3 vocab küçültme | checkpoints/vocab8192/smol135_v2 | v2 | 8192 | 30 | 110922048 | bf16 ölçüm / fp16 boyut | 211.6 | 1.0000 | 0.9126 | 0.9806 | 0.9538 | ölçülmedi | ölçülmedi | sığmaz | uygulanamaz |
+| 8 | 4 budama (distillation yok) | checkpoints/pruned/v8192_smol135v2_L24 | v2 | 8192 | 24 | 89681472 | bf16 ölçüm / fp16 boyut | 171.1 | 0.9709 | 0.4612 | 0.9223 | 0.6104 | ölçülmedi | ölçülmedi | sığmaz | uygulanamaz |
+| 9 | 5 distillation | checkpoints/distill/A2_v8k_L24 | v2 | 8192 | 24 | 89681472 | bf16 ölçüm / fp16 boyut | 171.1 | 1.0000 | 0.9126 | 0.9757 | 0.9448 | 0.6009 | ölçülmedi | sığmaz | uygulanamaz |
+| 10 | 5 distillation | distill/A4_v8k_L24 | v4 | 8192 | 24 | 89681472 | bf16 ölçüm / fp16 boyut | 171.1 | 1.0000 | 0.9709 | 1.0000 | 0.9829 | 0.9148 | ölçülmedi | sığmaz | uygulanamaz |
+| 11 | 6 PTQ ternary (eğitimsiz) | distill/A2_v16k_L30 -> ptq_A2_v16k_L30_row_t2.bin | v2 | 16384 | 30 | 115640640 | ternary t2 (satır ölçek) + int8 aktivasyon, ölçüm fp32 | 35.10 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | ölçülmedi | 54.40 | sığmaz | uygulanamaz |
+| 12 | 6 PTQ int8_row | checkpoints/distill/A2_v8k_L24/best | v2 | 8192 | 24 | 89681472 | PTQ int8 (row), akt=fp32, emb=fp32, ölçüm fp32 | 85.9 | 1.0000 | 0.9223 | 0.9806 | 0.9501 | 0.5964 | ölçülmedi | sığmaz | uygulanamaz |
+| 13 | 6 PTQ int4_row | checkpoints/distill/A2_v8k_L24/best | v2 | 8192 | 24 | 89681472 | PTQ int4 (row), akt=fp32, emb=fp32, ölçüm fp32 | 48.2 | 1.0000 | 0.9029 | 0.9709 | 0.9432 | 0.5022 | ölçülmedi | sığmaz | uygulanamaz |
+| 14 | 6 PTQ int4_g64 | checkpoints/distill/A2_v8k_L24/best | v2 | 8192 | 24 | 89681472 | PTQ int4 (g64), akt=fp32, emb=fp32, ölçüm fp32 | 48.2 | 1.0000 | 0.9029 | 0.9757 | 0.9468 | 0.5605 | ölçülmedi | sığmaz | uygulanamaz |
+| 15 | 6 PTQ t_row | checkpoints/distill/A2_v8k_L24/best | v2 | 8192 | 24 | 89681472 | PTQ ternary (row), akt=fp32, emb=fp32, ölçüm fp32 | 38.83 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | ölçülmedi | sığmaz | uygulanamaz |
+| 16 | 6 PTQ t_row_a8 | checkpoints/distill/A2_v8k_L24/best | v2 | 8192 | 24 | 89681472 | PTQ ternary (row), akt=int8, emb=fp32, ölçüm fp32 | 38.83 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | ölçülmedi | sığmaz | uygulanamaz |
+| 17 | 7 ternary QAT | checkpoints/qat/QA_v8k_L24 | v2 | 8192 | 24 | 89681472 | ternary t2 + int8 emb, int8 aktivasyon, ölçüm fp32 | 25.36 | 1.0000 | 0.8689 | 0.9660 | 0.9107 | 0.3946 | 79.35 | 2.887 | 20/20 |
+| 18 | 7 ternary QAT | qat/QA4_v8k_L24 | v4 | 8192 | 24 | 89681472 | ternary t2 + int8 emb, int8 aktivasyon, ölçüm fp32 | 25.36 | 1.0000 | 0.9466 | 0.9903 | 0.9677 | 0.8251 | ölçülmedi | ölçülmedi | ölçülmedi |
+| 19 | 7 ternary QAT | qat/QA4_v8k_L24_e16 (FINAL) | v4 | 8192 | 24 | 89681472 | ternary t2 + int8 emb, int8 aktivasyon, ölçüm fp32 | 25.36 | 1.0000 | 0.9515 | 0.9951 | 0.9694 | 0.8565 | 77.40 | kart satırında | kart satırında |
+| 20 | 8 kısıtlı çözümleme (gramer) | qat/QA4_v8k_L24_e16 + grammar_v2 | v4 | 8192 | 24 | 89681472 | ternary t2 + gramer maskesi, ölçüm fp32 | 25.36 | 1.0000 | 0.9612 | 0.9951 | 0.9744 | 0.8520 | 77.40 | kart satırında | kart satırında |
+| 21 | 9 ESP32-P4 kartı (gramerli) | QA4_v8k_L24_e16_t2.bin + grammar_v2 (kartta) | v4 | 8192 | 24 | 89681472 | ternary t2 + int8 emb + gramer, kart; kalite: PC C motoru runt.exe (fp32 hesap) | 25.36 | 1.0000 | 0.9563 | 0.9951 | 0.9710 | 0.8520 | 77.40 | 2.878 | 20/20 |
+| 22 | 9 ESP32-P4 kartı (gramersiz) | QA4_v8k_L24_e16_t2.bin (kartta) | v4 | 8192 | 24 | 89681472 | ternary t2 + int8 emb, kart; kalite: PC C motoru runt.exe (fp32 hesap) | 25.36 | 1.0000 | 0.9515 | 0.9951 | 0.9694 | 0.8520 | 77.40 | 2.890 | 20/20 |
 
 *Kaynak:* `results/main_table.md`, `results/main_table_A.csv`.
 
 **Ölçüm notları (Tablo B.1).**
 
-- **`dtype` ayrımı ve çift ölçüm:** Satır 1–10 (orijinal/SFT/vocab/budama/distill) `results/task_eval.csv` ve `results/v4_colab/lineA_v4_task_eval_v4.csv`'de **`dtype=bf16`** ile; satır 11–20 (PTQ ve QAT) ise **`dtype=fp32`** ile ölçülmüştür. Aynı model farklı `dtype` ile küçük farklılık gösterebilmektedir: örneğin `A2_v8k_L24` modeli `task_eval.csv`'de `bf16` ile `test_draft` EM `0.9126` (satır 38) ve `test_v3` EM `0.6009` (satır 80) verirken, `results/ptq_bits.csv`'de `fp32` ile `test_draft` EM `0.9175` (satır 2) ve `test_v3` EM `0.5964` (satır 3) vermektedir.
-- **Kalite = HF (`fp32` gömme) vs kart (`int8` gömme):** Satır 17–20'deki kalite metrikleri HF üzerinde `fp32` gömmeyle ölçülmüştür (QAT'te gömme fakequant edilmemektedir); dışa aktarılan `.bin` ve ESP32-P4 kartı ise `int8` gömme kullanır. Kart satırının (satır 21) kalite sütunları HF satırından (satır 20) alınmıştır. Kart ile PC C motoru token eşleşmesi ayrıca doğrulandı (`results/esp_compare.csv`: Hat A `40/40`, Hat B `12/12`); HF↔C farkı ise `results/ternary_c_check_A_new.csv` (`qat_fp32emb`: `15/20`, `qat_emb8`: `13/20` tam 48-token eşleşmesi, `20/20` `c_text_ok=True`) ve `results/ternary_c_check_B_new.csv` (`qat_fp32emb`: `5/12`, `qat_emb8`: `8/12` tam 32-token eşleşmesi, `12/12` `c_text_ok=True`) dosyalarında (`qat_fp32emb` ve `qat_emb8` referanslarıyla) ölçülmüştür.
+- **`dtype` ayrımı ve çift ölçüm:** Satır 1–10 (orijinal/SFT/vocab/budama/distill) `results/task_eval.csv` ve `results/v4_colab/lineA_v4_task_eval_v4.csv`'de **`dtype=bf16`** ile; satır 11–20 (PTQ, QAT ve gramer) ise **`dtype=fp32`** ile ölçülmüştür. Aynı model farklı `dtype` ile küçük farklılık gösterebilmektedir: örneğin `A2_v8k_L24` modeli `task_eval.csv`'de `bf16` ile `test_draft` EM `0.9126` (satır 38) ve `test_v3` EM `0.6009` (satır 80) verirken, `results/ptq_bits.csv`'de `fp32` ile `test_draft` EM `0.9175` (satır 2) ve `test_v3` EM `0.5964` (satır 3) vermektedir.
+- **Kalite = HF (`fp32` gömme) vs kart (`int8` gömme):** QAT ve gramer satırlarının kalite metrikleri HF üzerinde `fp32` gömmeyle ölçülmüştür (QAT'te gömme fakequant edilmemektedir). Dışa aktarılan `.bin` ve kart ise `int8` gömme kullanır. Bu nedenle iki kart satırının kalitesi HF'den değil, aynı `.bin`'in PC C motorundaki ölçümünden alınmıştır (`results/c_task_eval.csv`); HF↔C farkı ayrıca `results/ternary_c_check_A_new.csv` dosyasındadır.
 
-**Hücre kaynakları (Tablo B.1; `results/main_table.md`, satır 35–55).**
-
-1. `parametre<-baseline.csv:baseline` (aynı vocab×katman) | `draft_*<-task_eval.csv:pre_sft` (`n=206`) | `boyut_MiB<-memory_budget.csv:fp16 49152x30` (teorik, fp16).
-2. `parametre<-baseline.csv:baseline` | `draft_*<-task_eval.csv:sft_v2` (`n=206`) | `v3_EM<-task_eval.csv:smol135_v2_normal__v3` (`n=223`) | `boyut_MiB<-memory_budget.csv:fp16 49152x30`.
-3. `parametre<-baseline.csv:baseline` | `draft_*<-v4_colab/lineA_v4_task_eval_v4.csv:smol135_v4_normal__draft` (`n=206`) | `v3_EM<-v4_colab/lineA_v4_task_eval_v4.csv:smol135_v4_normal__test3` (`n=223`) | `boyut_MiB<-memory_budget.csv:fp16 49152x30`.
-4. `parametre<-baseline.csv:baseline[HuggingFaceTB/SmolLM2-360M-Instruct]` | `draft_*<-task_eval.csv:sft_v2` (`n=206`) | `v3_EM<-task_eval.csv:smol360_v2_normal__v3` (`n=223`).
-5. `parametre<-baseline.csv:baseline[HuggingFaceTB/SmolLM2-360M-Instruct]` | `draft_*<-v4_colab/lineA_v4_task_eval_v4.csv:smol360_v4_normal__draft` (`n=206`) | `v3_EM<-v4_colab/lineA_v4_task_eval_v4.csv:smol360_v4_normal__test3` (`n=223`).
-6. `parametre<-baseline.csv:vocab16k` | `draft_*<-task_eval.csv:sft_v2_vocab16384` (`n=206`) | `boyut_MiB<-memory_budget.csv:fp16 16384x30`.
-7. `parametre<-baseline.csv:vocab8k` | `draft_*<-task_eval.csv:sft_v2_vocab8192` (`n=206`) | `boyut_MiB<-memory_budget.csv:fp16 8192x30`.
-8. `parametre<-distill_bpb.csv:distill_B_v8k_L24` | `draft_*<-task_eval.csv:pruned_nodistill_v2` (`n=206`) | `boyut_MiB<-memory_budget.csv:fp16 8192x24`.
-9. `parametre<-distill_bpb.csv:distill_B_v8k_L24` | `draft_*<-task_eval.csv:distill_A2_v8k_L24` (`n=206`) | `v3_EM<-task_eval.csv:A2_v8k_L24_normal__v3` (`n=223`) | `boyut_MiB<-memory_budget.csv:fp16 8192x24`.
-10. `parametre<-distill_bpb.csv:distill_B_v8k_L24` | `draft_*<-v4_colab/lineA_v4_task_eval_v4.csv:A4_v8k_L24_normal__draft` (`n=206`) | `v3_EM<-v4_colab/lineA_v4_task_eval_v4.csv:A4_v8k_L24_normal__test3` (`n=223`) | `boyut_MiB<-memory_budget.csv:fp16 8192x24`.
-11. `parametre<-baseline.csv:vocab16k` | `draft_*<-qat.csv:kind=ptq,line=A,scale=row,act=int8` (`n=206`) | `boyut_MiB<-ternary_size.csv:16384x30 file_t2_MiB` | `PC_tok_s<-ternary_c_speed.csv:ptq_A2_v16k_L30_row_t2.bin` (`runt`, 1 thread).
-12–14. `parametre<-distill_bpb.csv:distill_B_v8k_L24` | `draft_*` ve `v3_EM<-ptq_bits.csv:A2_v8k_L24/{int8_row,int4_row,int4_g64}` (`n=206` / `n=223`) | `boyut_MiB<-memory_budget.csv:{int8,int4} 8192x24` (teorik).
-15–16. `parametre<-distill_bpb.csv:distill_B_v8k_L24` | `draft_*` ve `v3_EM<-ptq_bits.csv:A2_v8k_L24/{t_row,t_row_a8}` (`n=206` / `n=223`) | `boyut_MiB<-ternary_size.csv:8192x24 file_t2_MiB` | `PC_tok_s`: yalnız satır 16'da (`t_row_a8`, int8 aktivasyon) dolu: `ternary_c_speed.csv:QA_v8k_L24_t2.bin` (`runt`, 1 thread) şekil eşleşmesiyle, bu PTQ modelinin kendi `.bin`'i ölçülmedi (satır 15 `t_row`: `ölçülmedi`); bkz. Ek B.4.
-17. `parametre<-distill_bpb.csv:distill_B_v8k_L24` | `draft_*<-task_eval.csv:qat_QA_v8k_L24` (`n=206`) | `v3_EM<-task_eval.csv:QA_v8k_L24_normal__v3` (`n=223`) | `boyut_MiB<-ternary_size.csv:8192x24 file_t2_MiB` | `PC_tok_s<-ternary_c_speed.csv:QA_v8k_L24_t2.bin`.
-18–20. `parametre<-distill_bpb.csv:distill_B_v8k_L24` | `draft_*` ve `v3_EM<-v4_colab/lineA_v4_task_eval_v4.csv:{QA4_v8k_L24_normal,QA4_v8k_L24_e16_normal,QA4_v8k_L24_e16_constrained}` (`n=206` / `n=223`) | `boyut_MiB<-ternary_size.csv:8192x24 file_t2_MiB` | `PC_tok_s<-ternary_c_speed.csv:QA_v8k_L24_t2.bin` (satır 18-20 ve 21'de başka bir modelin `.bin`'i ile şekil eşleşmesi; bkz. Ek B.4).
-21. Kalite sütunları HF satır 20'den (`fp32` gömme) alınmıştır; kart (`int8` gömme) ile PC C motoru token eşleşmesi ayrıca doğrulanmıştır (`kart=PC` = `40/40`, tüm koşular), HF↔C farkı `results/ternary_c_check_A_new.csv` (`qat_fp32emb` ve `qat_emb8`) dosyasındadır | `kart_tok_s<-esp_compare.csv:serial_20261203_155105.log`: **yalnız 20 gramerli koşunun medyanı `2.8785`** (tabloda 3 ondalıkla `2.878`; min `2.838`, max `2.917`; gramerli satır olduğundan `main_table.py` yalnız gramerli koşuları seçer) | tez metninde (Bölüm 5.8, 6.7, 7.1) geçen **`2.885`** ise aynı logun **40 koşu (20 düz + 20 gramerli) medyanıdır** (min `2.838`, max `2.929`; 20 düz koşu medyanı `2.8905`): iki değer aynı koşunun farklı alt kümeleridir `[results/esp_compare.csv, satır 186-225]`. Önceki kart koşusu `serial_20261127_004659.log` (40 koşu medyanı `2.902`, satır 146-185) `main_table.py` tarafından artık seçilmez; hat için tüm koşuları eşleşen en yeni kart koşusu kullanılır.
+**Hücre kaynakları (Tablo B.1).** Her hücrenin kaynağı (CSV dosyası ve satır etiketi) `results/main_table_A.csv` `kaynak` sütununda ve `results/main_table.md` dipnotlarındadır.
 
 ### B.2 Hat B tam tablosu
 
@@ -1246,72 +1270,63 @@ Bu ekteki tablolar `eval/main_table.py` tarafından `results/*.csv` dosyalarınd
 
 | # | aşama | model/yol | vocab | katman | parametre | format | boyut_MiB | bpb_ctx1024 | bpb_ctx2048 | PC_tok_s | kart_tok_s | kart=PC |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 1 orijinal base | HuggingFaceTB/SmolLM2-135M | 49152 | 30 | 134515008 | fp32 ölçüm / fp16 boyut | 256.6 | 0.9151 | 0.8906 | ölçülmedi | ölçülmedi | ölçülmedi |
-| 2 | 2 vocab küçültme | checkpoints/vocab16384/base135 | 16384 | 30 | 115640640 | fp32 ölçüm / fp16 boyut | 220.6 | ölçülmedi | 1.0619 | ölçülmedi | ölçülmedi | ölçülmedi |
-| 3 | 2 vocab küçültme | checkpoints/vocab8192/base135 | 8192 | 30 | 110922048 | fp32 ölçüm / fp16 boyut | 211.6 | ölçülmedi | 1.2581 | ölçülmedi | ölçülmedi | ölçülmedi |
-| 4 | 3 budama (distillation yok) | checkpoints/pruned/base135 L24 (49k vocab) | 49152 | 24 | 113274432 | fp32 ölçüm / fp16 boyut | 216.1 | ölçülmedi | 1.3183 | ölçülmedi | ölçülmedi | ölçülmedi |
-| 5 | 4 distillation | checkpoints/distill/B_v8k_L24 | 8192 | 24 | 89681472 | fp32 ölçüm / fp16 boyut | 171.1 | 1.1684 | 1.1393 | ölçülmedi | ölçülmedi | ölçülmedi |
-| 6 | 4b PTQ int8_row | checkpoints/distill/B_v8k_L24/best | 8192 | 24 | 89681472 | PTQ int8 (row), akt=fp32, emb=fp32, ölçüm fp32 | 85.9 | 1.1682 | ölçülmedi | ölçülmedi | ölçülmedi | ölçülmedi |
-| 7 | 4b PTQ int4_row | checkpoints/distill/B_v8k_L24/best | 8192 | 24 | 89681472 | PTQ int4 (row), akt=fp32, emb=fp32, ölçüm fp32 | 48.2 | 1.4794 | ölçülmedi | ölçülmedi | ölçülmedi | ölçülmedi |
-| 8 | 4b PTQ int4_g64 | checkpoints/distill/B_v8k_L24/best | 8192 | 24 | 89681472 | PTQ int4 (g64), akt=fp32, emb=fp32, ölçüm fp32 | 48.2 | 1.2850 | ölçülmedi | ölçülmedi | ölçülmedi | ölçülmedi |
-| 9 | 4b PTQ t_row | checkpoints/distill/B_v8k_L24/best | 8192 | 24 | 89681472 | PTQ ternary (row), akt=fp32, emb=fp32, ölçüm fp32 | 25.36 | 6.9497 | ölçülmedi | ölçülmedi | ölçülmedi | ölçülmedi |
-| 10 | 4b PTQ t_row_a8 | checkpoints/distill/B_v8k_L24/best | 8192 | 24 | 89681472 | PTQ ternary (row), akt=int8, emb=fp32, ölçüm fp32 | 25.36 | 7.0681 | ölçülmedi | 67.96 | ölçülmedi | ölçülmedi |
-| 11 | 4b PTQ int8_row | checkpoints/distill/B_v16k_L30/best | 16384 | 30 | 115640640 | PTQ int8 (row), akt=fp32, emb=fp32, ölçüm fp32 | 110.7 | 1.0164 | ölçülmedi | ölçülmedi | ölçülmedi | ölçülmedi |
-| 12 | 4b PTQ int4_row | checkpoints/distill/B_v16k_L30/best | 16384 | 30 | 115640640 | PTQ int4 (row), akt=fp32, emb=fp32, ölçüm fp32 | 62.1 | 1.2903 | ölçülmedi | ölçülmedi | ölçülmedi | ölçülmedi |
-| 13 | 4b PTQ int4_g64 | checkpoints/distill/B_v16k_L30/best | 16384 | 30 | 115640640 | PTQ int4 (g64), akt=fp32, emb=fp32, ölçüm fp32 | 62.1 | 1.1255 | ölçülmedi | ölçülmedi | ölçülmedi | ölçülmedi |
-| 14 | 4b PTQ t_row | checkpoints/distill/B_v16k_L30/best | 16384 | 30 | 115640640 | PTQ ternary (row), akt=fp32, emb=fp32, ölçüm fp32 | 35.10 | 5.5828 | ölçülmedi | ölçülmedi | ölçülmedi | ölçülmedi |
-| 15 | 4b PTQ t_row_a8 | checkpoints/distill/B_v16k_L30/best | 16384 | 30 | 115640640 | PTQ ternary (row), akt=int8, emb=fp32, ölçüm fp32 | 35.10 | 5.6158 | ölçülmedi | 48.31 | ölçülmedi | ölçülmedi |
-| 16 | 5 ternary QAT (eski, 100M token) | checkpoints/qat/QB_v8k_L24 | 8192 | 24 | 89681472 | ternary t2 + int8 emb, int8 aktivasyon | 25.36 | 1.4467 | 1.4533 | 67.96 | ölçülmedi | ölçülmedi |
-| 17 | 5 ternary QAT (yeni, 1B token ramp) | checkpoints/qat/QB_v8k_L24_1B_ramp | 8192 | 24 | 89681472 | ternary t2 + int8 emb, int8 aktivasyon | 25.36 | 1.2536 | 1.4917 | 67.96 | ölçülmedi | ölçülmedi |
-| 18 | 6 ESP32-P4 kartı | QB_v8k_L24_1B_ramp_t2.bin (kartta) | 8192 | 24 | 89681472 | ternary t2, kart | 25.36 | 1.2536 | 1.4917 | 67.96 | 2.904 | 12/12 |
+| 1 | 1 orijinal base | HuggingFaceTB/SmolLM2-135M | 49152 | 30 | 134515008 | fp32 ölçüm / fp16 boyut | 256.6 | 0.9151 | 0.8906 | ölçülmedi | sığmaz | uygulanamaz |
+| 2 | 2 vocab küçültme | checkpoints/vocab16384/base135 | 16384 | 30 | 115640640 | fp32 ölçüm / fp16 boyut | 220.6 | ölçülmedi | 1.0619 | ölçülmedi | sığmaz | uygulanamaz |
+| 3 | 2 vocab küçültme | checkpoints/vocab8192/base135 | 8192 | 30 | 110922048 | fp32 ölçüm / fp16 boyut | 211.6 | ölçülmedi | 1.2581 | ölçülmedi | sığmaz | uygulanamaz |
+| 4 | 3 budama (distillation yok) | checkpoints/pruned/base135 L24 (49k vocab) | 49152 | 24 | 113274432 | fp32 ölçüm / fp16 boyut | 216.1 | ölçülmedi | 1.3183 | ölçülmedi | sığmaz | uygulanamaz |
+| 5 | 4 distillation | checkpoints/distill/B_v8k_L24 | 8192 | 24 | 89681472 | fp32 ölçüm / fp16 boyut | 171.1 | 1.1684 | 1.1393 | ölçülmedi | sığmaz | uygulanamaz |
+| 6 | 4b PTQ int8_row | checkpoints/distill/B_v8k_L24/best | 8192 | 24 | 89681472 | PTQ int8 (row), akt=fp32, emb=fp32, ölçüm fp32 | 85.9 | 1.1682 | ölçülmedi | ölçülmedi | sığmaz | uygulanamaz |
+| 7 | 4b PTQ int4_row | checkpoints/distill/B_v8k_L24/best | 8192 | 24 | 89681472 | PTQ int4 (row), akt=fp32, emb=fp32, ölçüm fp32 | 48.2 | 1.4794 | ölçülmedi | ölçülmedi | sığmaz | uygulanamaz |
+| 8 | 4b PTQ int4_g64 | checkpoints/distill/B_v8k_L24/best | 8192 | 24 | 89681472 | PTQ int4 (g64), akt=fp32, emb=fp32, ölçüm fp32 | 48.2 | 1.2850 | ölçülmedi | ölçülmedi | sığmaz | uygulanamaz |
+| 9 | 4b PTQ t_row | checkpoints/distill/B_v8k_L24/best | 8192 | 24 | 89681472 | PTQ ternary (row), akt=fp32, emb=fp32, ölçüm fp32 | 38.83 | 6.9497 | ölçülmedi | ölçülmedi | sığmaz | uygulanamaz |
+| 10 | 4b PTQ t_row_a8 | checkpoints/distill/B_v8k_L24/best | 8192 | 24 | 89681472 | PTQ ternary (row), akt=int8, emb=fp32, ölçüm fp32 | 38.83 | 7.0681 | ölçülmedi | ölçülmedi | sığmaz | uygulanamaz |
+| 11 | 4b PTQ int8_row | checkpoints/distill/B_v16k_L30/best | 16384 | 30 | 115640640 | PTQ int8 (row), akt=fp32, emb=fp32, ölçüm fp32 | 110.7 | 1.0164 | ölçülmedi | ölçülmedi | sığmaz | uygulanamaz |
+| 12 | 4b PTQ int4_row | checkpoints/distill/B_v16k_L30/best | 16384 | 30 | 115640640 | PTQ int4 (row), akt=fp32, emb=fp32, ölçüm fp32 | 62.1 | 1.2903 | ölçülmedi | ölçülmedi | sığmaz | uygulanamaz |
+| 13 | 4b PTQ int4_g64 | checkpoints/distill/B_v16k_L30/best | 16384 | 30 | 115640640 | PTQ int4 (g64), akt=fp32, emb=fp32, ölçüm fp32 | 62.1 | 1.1255 | ölçülmedi | ölçülmedi | sığmaz | uygulanamaz |
+| 14 | 4b PTQ t_row | checkpoints/distill/B_v16k_L30/best | 16384 | 30 | 115640640 | PTQ ternary (row), akt=fp32, emb=fp32, ölçüm fp32 | 62.04 | 5.5828 | ölçülmedi | ölçülmedi | sığmaz | uygulanamaz |
+| 15 | 4b PTQ t_row_a8 | checkpoints/distill/B_v16k_L30/best | 16384 | 30 | 115640640 | PTQ ternary (row), akt=int8, emb=fp32, ölçüm fp32 | 62.04 | 5.6158 | ölçülmedi | ölçülmedi | sığmaz | uygulanamaz |
+| 16 | 5 ternary QAT (eski, 100M token) | checkpoints/qat/QB_v8k_L24 | 8192 | 24 | 89681472 | ternary t2 + int8 emb, int8 aktivasyon | 25.36 | 1.4467 | 1.4533 | 78.85 | 2.895 | 12/12 |
+| 17 | 5 ternary QAT (yeni, 1B token ramp) | checkpoints/qat/QB_v8k_L24_1B_ramp | 8192 | 24 | 89681472 | ternary t2 + int8 emb, int8 aktivasyon | 25.36 | 1.2536 | 1.4917 | 79.15 | kart satırında | kart satırında |
+| 18 | 6 ESP32-P4 kartı | QB_v8k_L24_1B_ramp_t2.bin (kartta) | 8192 | 24 | 89681472 | ternary t2 + int8 emb, kart | 25.36 | ölçülmedi | ölçülmedi | 79.15 | 2.891 | 12/12 |
 
 *Kaynak:* `results/main_table.md`, `results/main_table_B.csv`.
 
-*Protokol farkı ve kalite notu (Tablo B.2):* `bpb_ctx1024` sütunu **`ctx = 1024, stride = 512`** (`results/lineB_bpb_ctx1024.csv` ve `results/ptq_bits.csv`), `bpb_ctx2048` sütunu ise **`ctx = 2048, stride = 1024`** (`results/baseline.csv`, `results/pruning_bpb.csv`, `results/distill_bpb.csv`, `results/qat_bpb.csv`) penceresiyle ve `dtype=fp32` ile ölçülmüştür. Aynı WikiText-2 test metni (`n_bytes = 1292013`) kullanılsa da bağlam ve kayma farkı nedeniyle iki sütun birbirinin yerine konulmamalıdır. Satır 17 (`QB_v8k_L24_1B_ramp`) `seq_len = 1024` ile eğitildiği için `[results/hparams_final.csv, satır 3]` `ctx = 1024`'te `1.2536` (`1.253621`) ile eski QAT koşusundan (`1.4467`) belirgin biçimde iyiyken, eğitim dışı uzun bağlamda (`ctx = 2048`) `1.4917` (`1.491683`) ile eski QAT koşusundan (`1.4533`, `1.453300`) kötüdür `[results/qat_bpb.csv, satır 5, 8]`. Satır 16–17 kalite değerleri HF `fp32` gömmeyle ölçülmüş, kart satırının (satır 18) kalite sütunları satır 17'den alınmıştır; kart (`int8` gömme) ile PC C motoru token eşleşmesi `12/12` olarak doğrulanmıştır (`results/esp_compare.csv`), HF↔C farkı ise `results/ternary_c_check_B_new.csv` (`qat_fp32emb` ve `qat_emb8`) dosyasındadır. *(Satır 16'daki `checkpoints/qat/QB_v8k_L24` ana tabloda "eski, 100M token" etiketiyle geçer ve `results/qat_queue.csv` satır 11'de `tokens_seen = 100007936` olarak kayıtlıdır. `train/queues/qat_lineB_long.json` kuyruğundaki 300M tokenlık `QB_v8k_L24_300M` koşusu bu tablolarda yer almaz.)*
+*Protokol farkı ve kalite notu (Tablo B.2):* `bpb_ctx1024` sütunu **`ctx = 1024, stride = 512`** (`results/lineB_bpb_ctx1024.csv` ve `results/ptq_bits.csv`), `bpb_ctx2048` sütunu ise **`ctx = 2048, stride = 1024`** (`results/baseline.csv`, `results/pruning_bpb.csv`, `results/distill_bpb.csv`, `results/qat_bpb.csv`) penceresiyle ve `dtype=fp32` ile ölçülmüştür. Aynı WikiText-2 test metni (`n_bytes = 1292013`) kullanılsa da bağlam ve kayma farkı nedeniyle iki sütun birbirinin yerine konulmamalıdır. Satır 17 (`QB_v8k_L24_1B_ramp`) `seq_len = 1024` ile eğitildiği için `[results/hparams_final.csv, satır 3]` `ctx = 1024`'te `1.2536` (`1.253621`) ile eski QAT koşusundan (`1.4467`) belirgin biçimde iyiyken, eğitim dışı uzun bağlamda (`ctx = 2048`) `1.4917` (`1.491683`) ile eski QAT koşusundan (`1.4533`, `1.453300`) kötüdür `[results/qat_bpb.csv, satır 5, 8]`. Satır 16–17 kalite değerleri HF `fp32` gömmeyle ölçülmüştür. Kart satırında (satır 18) bpb kartta ya da C motorunda ölçülmediği için `ölçülmedi` yazılmıştır; kart (`int8` gömme) ile PC C motoru token eşleşmesi `kart=PC` sütunundadır, HF↔C farkı `results/ternary_c_check_B_new.csv` (`qat_fp32emb` ve `qat_emb8`) dosyasındadır. *(Satır 16'daki `checkpoints/qat/QB_v8k_L24` ana tabloda "eski, 100M token" etiketiyle geçer ve `results/qat_queue.csv` satır 11'de `tokens_seen = 100007936` olarak kayıtlıdır. `train/queues/qat_lineB_long.json` kuyruğundaki 300M tokenlık `QB_v8k_L24_300M` koşusu bu tablolarda yer almaz.)*
 
-**Hücre kaynakları (Tablo B.2; `results/main_table.md`, satır 84–101).**
-
-1. `parametre<-baseline.csv:baseline` | `bpb_ctx1024<-lineB_bpb_ctx1024.csv:base135_ctx1024` | `bpb_ctx2048<-baseline.csv:baseline` | `boyut_MiB<-memory_budget.csv:fp16 49152x30`.
-2–3. `parametre<-baseline.csv:{vocab16k,vocab8k}` | `bpb_ctx2048<-baseline.csv:{base_vocab16384,base_vocab8192}` | `boyut_MiB<-memory_budget.csv:fp16 {16384,8192}x30`.
-4. `parametre<-pruning_bpb.csv:pruned_L24_bi` | `bpb_ctx2048<-pruning_bpb.csv:base_pruned_L24_bi` | `boyut_MiB<-memory_budget.csv:fp16 49152x24`.
-5. `parametre<-distill_bpb.csv:distill_B_v8k_L24` | `bpb_ctx1024<-lineB_bpb_ctx1024.csv:distill_B_v8k_L24_ctx1024` | `bpb_ctx2048<-distill_bpb.csv:distill_B_v8k_L24` | `boyut_MiB<-memory_budget.csv:fp16 8192x24`.
-6–10. `parametre<-distill_bpb.csv:distill_B_v8k_L24` | `bpb_ctx1024<-ptq_bits.csv:B_v8k_L24/{int8_row,int4_row,int4_g64,t_row,t_row_a8}` (`ctx=1024, stride=512`) | `boyut_MiB<-memory_budget.csv:{int8,int4} 8192x24` veya `ternary_size.csv:8192x24 file_t2_MiB` | `PC_tok_s`: yalnız satır 10'da (`t_row_a8`) dolu, `ternary_c_speed.csv:QA_v8k_L24_t2.bin` şekil eşleşmesiyle; satır 6-9 `ölçülmedi` (bkz. Ek B.4).
-11–15. `parametre<-baseline.csv:vocab16k` | `bpb_ctx1024<-ptq_bits.csv:B_v16k_L30/{int8_row,int4_row,int4_g64,t_row,t_row_a8}` (`ctx=1024, stride=512`) | `boyut_MiB<-memory_budget.csv:{int8,int4} 16384x30` veya `ternary_size.csv:16384x30 file_t2_MiB` | `PC_tok_s`: yalnız satır 15'te (`t_row_a8`) dolu, `ternary_c_speed.csv:ptq_A2_v16k_L30_row_t2.bin` şekil eşleşmesiyle (Hat A PTQ `.bin`'i); satır 11-14 `ölçülmedi` (bkz. Ek B.4).
-16. `parametre<-distill_bpb.csv:distill_B_v8k_L24` | `bpb_ctx1024<-lineB_bpb_ctx1024.csv:QB_v8k_L24_old_ctx1024` | `bpb_ctx2048<-qat_bpb.csv:qat_QB_v8k_L24` | `boyut_MiB<-ternary_size.csv:8192x24 file_t2_MiB` | `PC_tok_s<-ternary_c_speed.csv:QA_v8k_L24_t2.bin` (şekil eşleşmesi, bkz. Ek B.4).
-17. `parametre<-distill_bpb.csv:distill_B_v8k_L24` | `bpb_ctx1024<-lineB_bpb_ctx1024.csv:QB_v8k_L24_1B_ramp_ctx1024` | `bpb_ctx2048<-qat_bpb.csv:QB_v8k_L24_1B_ramp_ctx2048` (`1.491683`, satır 8) | `boyut_MiB<-ternary_size.csv:8192x24 file_t2_MiB` | `PC_tok_s<-ternary_c_speed.csv:QA_v8k_L24_t2.bin` (şekil eşleşmesi).
-18. Kalite sütunları HF satır 17'den (`fp32` gömme) alınmıştır (HF↔C farkı `results/ternary_c_check_B_new.csv`) | `PC_tok_s<-ternary_c_speed.csv:QA_v8k_L24_t2.bin` (şekil eşleşmesi) | `kart_tok_s<-esp_compare.csv:serial_20261127_003449.log` medyan 12 koşu (`esp_compare_lineB_v2.log`) | `kart=PC<-esp_compare.csv:serial_20261127_003449.log` `match` sütunu.
+**Hücre kaynakları (Tablo B.2).** Her hücrenin kaynağı `results/main_table_B.csv` `kaynak` sütununda ve `results/main_table.md` dipnotlarındadır.
 
 ### B.3 Hat B vocab × katman alt tablosu
 
 **Tablo B.3.** Hat B adayları: vocab × katman hız–kalite alt tablosu (tam).
 
-| # | vocab | katman | parametre | distill_bpb_ctx1024 | qat_bpb_ctx1024 | qat1B_bpb_ctx1024 | distill_bpb_ctx2048 | qat_bpb_ctx2048 | qat1B_bpb_ctx2048 | boyut_MiB | PC_tok_s |
+| # | vocab | katman | parametre | distill_bpb_ctx1024 | qat_bpb_ctx1024 | qat1B_bpb_ctx1024 | distill_bpb_ctx2048 | qat_bpb_ctx2048 | qat1B_bpb_ctx2048 | boyut_MiB | PC_tok_s_hatA_ref |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 8192 | 30 | 110922048 | 1.0856 | 1.4131 | ölçülmedi | 1.0518 | 1.4171 | ölçülmedi | 30.57 | ölçülmedi |
-| 2 | 8192 | 24 | 89681472 | 1.1684 | 1.4467 | 1.2536 | 1.1393 | 1.4533 | 1.4917 | 25.36 | 67.96 |
-| 3 | 8192 | 20 | 75521088 | 1.2506 | 1.4810 | ölçülmedi | 1.2239 | 1.4914 | ölçülmedi | 21.89 | 79.25 |
-| 4 | 16384 | 30 | 115640640 | 1.0161 | 1.3401 | ölçülmedi | 0.9863 | 1.3416 | ölçülmedi | 35.10 | 48.31 |
-| 5 | 16384 | 24 | 94400064 | 1.0963 | 1.3885 | ölçülmedi | 1.0708 | 1.4003 | ölçülmedi | 29.89 | ölçülmedi |
-| 6 | 16384 | 20 | 80239680 | 1.1813 | 1.4312 | ölçülmedi | 1.1575 | 1.4434 | ölçülmedi | 26.42 | ölçülmedi |
+| 1 | 8192 | 30 | 110922048 | 1.0856 | 1.4131 | ölçülmedi | 1.0518 | 1.4171 | ölçülmedi | 30.57 | 64.68 |
+| 2 | 8192 | 24 | 89681472 | 1.1684 | 1.4467 | 1.2536 | 1.1393 | 1.4533 | 1.4917 | 25.36 | 79.35 |
+| 3 | 8192 | 20 | 75521088 | 1.2506 | 1.4810 | ölçülmedi | 1.2239 | 1.4914 | ölçülmedi | 21.89 | 87.14 |
+| 4 | 16384 | 30 | 115640640 | 1.0161 | 1.3401 | ölçülmedi | 0.9863 | 1.3416 | ölçülmedi | 35.10 | 55.07 |
+| 5 | 16384 | 24 | 94400064 | 1.0963 | 1.3885 | ölçülmedi | 1.0708 | 1.4003 | ölçülmedi | 29.89 | 64.95 |
+| 6 | 16384 | 20 | 80239680 | 1.1813 | 1.4312 | ölçülmedi | 1.1575 | 1.4434 | ölçülmedi | 26.42 | 72.83 |
 
 *Kaynak:* `results/main_table.md`, `results/main_table_B_sub.csv`.
 
-`bpb_ctx1024` = ana protokol (`ctx = 1024, stride = 512`); `bpb_ctx2048` = ayrı protokol (`ctx = 2048, stride = 1024`). `qat_*` = eski QAT kuyruğu (`results/qat_queue.csv` satır 8-13'te her biri `100007936` ≈ 100M token); `qat1B` = yeni 1B kademeli QAT (yalnız `8k × 24`). Boyut = `results/ternary_size.csv` v3 `.bin`; PC tok/s = `results/ternary_c_speed.csv` (`runt`, 1 thread, `RUNT_MATMUL=1`); yalnız ölçülmüş şekiller doldurulmuş, bunlar başka modellerin `.bin`'i ile şekil eşleşmesiyle alınmıştır (bkz. Ek B.4).
+`bpb_ctx1024` = ana protokol (`ctx = 1024, stride = 512`); `bpb_ctx2048` = ayrı protokol (`ctx = 2048, stride = 1024`). `qat_*` = eski QAT kuyruğu (`results/qat_queue.csv` satır 8-13'te her biri `100007936` ≈ 100M token); `qat1B` = yeni 1B kademeli QAT (yalnız `8k × 24`). Boyut = `results/ternary_size.csv` v3 `.bin`. `PC_tok_s_hatA_ref` = aynı şekilli Hat A `.bin`'inin (`QA_<vocab>_L<katman>_t2.bin`) PC hızıdır (`results/ternary_c_speed.csv`, `runt`, 1 thread); 8k × 24 dışındaki Hat B adaylarının `.bin`'i olmadığından tüm satırlarda verilen şekil referansıdır (Ek B.4).
 
-*Protokol farkı notu (Tablo B.3):* `*_ctx1024` sütunları `ctx = 1024, stride = 512` (`results/lineB_bpb_ctx1024.csv`), `*_ctx2048` sütunları `ctx = 2048, stride = 1024` (`results/distill_bpb.csv`, `results/qat_bpb.csv`) protokolündedir; iki grup sütun doğrudan birbirinin yerine kullanılmamalıdır. `qat1B_bpb_ctx2048` hücresindeki `1.4917` (`1.491683`) değeri `seq_len = 1024` eğitimi nedeniyle uzun bağlamda eski QAT koşusundan (`1.4533`) kötüdür `[results/qat_bpb.csv, satır 5, 8]`.
+*Protokol farkı notu (Tablo B.3):* `*_ctx1024` sütunları `ctx = 1024, stride = 512` (`results/lineB_bpb_ctx1024.csv`), `*_ctx2048` sütunları `ctx = 2048, stride = 1024` (`results/distill_bpb.csv`, `results/qat_bpb.csv`) protokolündedir; iki grup sütun doğrudan birbirinin yerine kullanılmamalıdır. `qat1B_bpb_ctx2048` hücresindeki `1.4917` (`1.491683`) değeri uzun bağlamda eski QAT koşusundan (`1.4533`) kötüdür; iki model de `seq_len = 1024` ile eğitildiğinden nedeni ayrıştırılmamıştır `[results/qat_bpb.csv, satır 5, 8]`.
 
-**Hücre kaynakları (Tablo B.3).** `results/main_table.md`, satır 118-123. Ek sütun `qat1B_bpb_ctx2048` `main_table.md`'de yoktur: yalnız satır 2'deki değer (`1.4917`) `results/qat_bpb.csv` satır 8'den (`QB_v8k_L24_1B_ramp_ctx2048`, `1.491683`) eklenmiştir, bu sütunun diğer hücreleri `ölçülmedi`dir; diğer tüm sütunlar `main_table.md`'dendir:
-
-1. `parametre<-baseline.csv:vocab8k` | `distill_bpb_ctx1024<-lineB_bpb_ctx1024.csv:distill_B_v8k_L30_ctx1024` | `qat_bpb_ctx1024<-lineB_bpb_ctx1024.csv:QB_v8k_L30_ctx1024` | `distill_bpb_ctx2048<-distill_bpb.csv:distill_B_v8k_L30` | `qat_bpb_ctx2048<-qat_bpb.csv:qat_QB_v8k_L30` | `boyut_MiB<-ternary_size.csv:8192x30 file_t2_MiB`.
-2. `parametre<-distill_bpb.csv:distill_B_v8k_L24` | `distill_bpb_ctx1024<-lineB_bpb_ctx1024.csv:distill_B_v8k_L24_ctx1024` | `qat_bpb_ctx1024<-lineB_bpb_ctx1024.csv:QB_v8k_L24_old_ctx1024` | `qat1B_bpb_ctx1024<-lineB_bpb_ctx1024.csv:QB_v8k_L24_1B_ramp_ctx1024` | `distill_bpb_ctx2048<-distill_bpb.csv:distill_B_v8k_L24` | `qat_bpb_ctx2048<-qat_bpb.csv:qat_QB_v8k_L24` | `qat1B_bpb_ctx2048<-qat_bpb.csv:QB_v8k_L24_1B_ramp_ctx2048` (`1.491683`, satır 8) | `boyut_MiB<-ternary_size.csv:8192x24 file_t2_MiB` | `PC_tok_s<-ternary_c_speed.csv:QA_v8k_L24_t2.bin`.
-3. `parametre<-distill_bpb.csv:distill_B_v8k_L20` | `distill_bpb_ctx1024<-lineB_bpb_ctx1024.csv:distill_B_v8k_L20_ctx1024` | `qat_bpb_ctx1024<-lineB_bpb_ctx1024.csv:QB_v8k_L20_ctx1024` | `distill_bpb_ctx2048<-distill_bpb.csv:distill_B_v8k_L20` | `qat_bpb_ctx2048<-qat_bpb.csv:qat_QB_v8k_L20` | `boyut_MiB<-ternary_size.csv:8192x20 file_t2_MiB` | `PC_tok_s<-ternary_c_speed.csv:ptq_A2_v8k_L20_row_t2.bin`.
-4. `parametre<-baseline.csv:vocab16k` | `distill_bpb_ctx1024<-lineB_bpb_ctx1024.csv:distill_B_v16k_L30_ctx1024` | `qat_bpb_ctx1024<-lineB_bpb_ctx1024.csv:QB_v16k_L30_ctx1024` | `distill_bpb_ctx2048<-distill_bpb.csv:distill_B_v16k_L30` | `qat_bpb_ctx2048<-qat_bpb.csv:qat_QB_v16k_L30` | `boyut_MiB<-ternary_size.csv:16384x30 file_t2_MiB` | `PC_tok_s<-ternary_c_speed.csv:ptq_A2_v16k_L30_row_t2.bin`.
-5. `parametre<-distill_bpb.csv:distill_B_v16k_L24` | `distill_bpb_ctx1024<-lineB_bpb_ctx1024.csv:distill_B_v16k_L24_ctx1024` | `qat_bpb_ctx1024<-lineB_bpb_ctx1024.csv:QB_v16k_L24_ctx1024` | `distill_bpb_ctx2048<-distill_bpb.csv:distill_B_v16k_L24` | `qat_bpb_ctx2048<-qat_bpb.csv:qat_QB_v16k_L24` | `boyut_MiB<-ternary_size.csv:16384x24 file_t2_MiB`.
-6. `parametre<-distill_bpb.csv:distill_B_v16k_L20` | `distill_bpb_ctx1024<-lineB_bpb_ctx1024.csv:distill_B_v16k_L20_ctx1024` | `qat_bpb_ctx1024<-lineB_bpb_ctx1024.csv:QB_v16k_L20_ctx1024` | `distill_bpb_ctx2048<-distill_bpb.csv:distill_B_v16k_L20` | `qat_bpb_ctx2048<-qat_bpb.csv:qat_QB_v16k_L20` | `boyut_MiB<-ternary_size.csv:16384x20 file_t2_MiB`.
+**Hücre kaynakları (Tablo B.3).** Her hücrenin kaynağı `results/main_table_B_sub.csv` `kaynak` sütunundadır.
 
 ### B.4 PC hızı (PC_tok_s) notu
 
-`PC_tok_s`, `results/ternary_c_speed.csv`'de ölçülmüş yalnız üç `.bin` için doğrudan ölçümdür: `QA_v8k_L24_t2.bin` (`8k × 24`, `67.96` tok/s), `ptq_A2_v8k_L20_row_t2.bin` (`8k × 20`, `79.25`) ve `ptq_A2_v16k_L30_row_t2.bin` (`16k × 30`, `48.31`). Başka bir modelin `.bin`'i ile aynı `vocab × katman` şekline sahip hücrelere (Tablo B.1 satır 16 ve 18-21, Tablo B.2 satır 10, 15, 16-18, Tablo B.3 satır 2-4 [satır 2'nin ölçüm kaynağı Hat A `QA_v8k_L24` `.bin`'idir]) bu değer **şekil eşleşmesiyle** yazılmıştır; o modellerin kendi `.bin` dosyasında ayrıca PC hızı ölçülmemiştir. Gerekçe (kod okumasıyla; ölçümle değil): hız yalnız şekle bağlıdır, ağırlık değerlerine değil — `export/c_ref/runt.c` içindeki `matmul_ternary` iç döngüleri (hem `RUNT_MATMUL=0` LUT hem `RUNT_MATMUL=1` kipi) yalnız `n`, `d` ve `n/4` ile sınırlı sabit uzunluklu döngülerdir ve ağırlık ya da aktivasyon değerine bağlı dallanma içermez (yalnız `1 KiB`'lık `TRIT_LUT`'ta değer-bağımlı adresleme vardır, tablo önbellekte kalır). Bu çıkarım bir **varsayımdır**: aynı şekilli farklı ağırlıklarla ayrı bir hız ölçümü yapılmamıştır. `t_row` (fp32 aktivasyon) PTQ satırlarında `runt` int8 aktivasyonlu olduğundan PC hızı yazılmaz (`ölçülmedi`). Karttaki `llm.c` çekirdekleri (TMAC/PIE) bu PC hücrelerinde kullanılmaz.
+`PC_tok_s`, yalnız o satırın kendi `.bin` dosyası `export/c_ref/runt.exe` ile (1 iş parçacığı, `RUNT_MATMUL=1`, 64 token, EOS'ta durmadan, 3 tekrarın medyanı) ölçülmüşse doludur (`results/ternary_c_speed.csv`, en son satır). Şekil eşleşmesi kullanılmaz: aynı `8192 × 20` şeklindeki iki `.bin` (`ptq_A2_v8k_L20_row_t2.bin` 91.97, `QA_v8k_L20_t2.bin` 87.14 tok/s) arasındaki fark, aynı `.bin`'in tekrarları arasındaki sapmayla (ör. 67.02–78.16) karşılaştırılabilir düzeydedir; bu nedenle ölçülmemiş bir `.bin`'e başka bir dosyanın değeri yazılmamıştır. `runt.exe` 2026-12-03'te yeniden derlendiği için tüm Hat A/B `.bin` dosyaları 2026-12-18'de aynı makinede yeniden ölçülmüştür; Bölüm 5.8'de ayrıca verilen 67.96 / 79.25 / 48.31 tok/s değerleri önceki derlemeye aittir. Kendi `.bin` dosyası olmayan satırlar `ölçülmedi`dir. Tablo B.3'teki `PC_tok_s_hatA_ref` sütunu, aynı şekilli Hat A `.bin`'inin hızını verir (8k × 24 dışındaki Hat B adaylarının `.bin`'i yoktur); ölçülen modelin hızı değildir, yalnız şekil referansıdır.
+
+### B.5 Kart hızı (kart_tok_s) notu
+
+Seri loglar yüklenen modelin adını yazmaz. Her kart koşusunun hangi `.bin` ile yapıldığı, log tokenlarının modellerin PC referanslarıyla karşılaştırılmasıyla belirlenmiş ve `results/esp_run_models.csv` dosyasına yazılmıştır. Kart sütunları yalnız o satırın kendi `.bin`'i kartta çalıştırılmışsa doludur; şekil eşleşmesi kullanılmaz, çünkü kart motoru EOS'ta durur ve hız üretim uzunluğuna bağlıdır. Kartta dört `.bin` çalıştırılmıştır: Hat A v2 QAT (`QA_v8k_L24_t2.bin`), Hat A final (`QA4_v8k_L24_e16_t2.bin`), Hat B eski 100M (`QB_v8k_L24_t2.bin`) ve Hat B 1B (`QB_v8k_L24_1B_ramp_t2.bin`). v2 QAT ile Hat B eski model 2026-12-18'de güncel donanım yazılımıyla bu amaçla koşturulmuştur. Her satırda hız ve `kart=PC` aynı koşu alt kümesindendir (gramerli ya da gramersiz). HF aşaması satırları (final QAT, gramer) "kart satırında" yazar; aynı `.bin`'in kart ölçümü kart satırındadır.
+
+`sığmaz`: mevcut yükleme yöntemi modelin tamamını PSRAM'e kopyaladığından, ağırlıklar tek başına 32 MiB PSRAM'den (33554432 bayt) büyükse model kartta çalışamaz; bu hücrelerde `kart=PC` `uygulanamaz`dır. Boyutlar `memory_budget.csv` (fp16/int8/int4, teorik), `ternary_size.csv` (`file_t2`) ya da 360M öğretmen için `parametre × 2` bayttan (fp16 alt sınırı) hesaplanmıştır. Sığması, çalışacağı anlamına gelmez (KV önbelleği, tamponlar ve rezerv ayrıca gerekir, Tablo 5.8). `t_row` PTQ satırları: motorda fp32 aktivasyon yolu (`matmul_ternary_f32`) vardır; ancak bu yapılandırmalarda gömme fp32'dir (`ptq_bits.csv` `embed=fp32`), `.bin` biçimi yalnız int8 gömme kabul eder ve bu yapılandırmalar `.bin` olarak dışa aktarılmamıştır. Boyutları `file_t2 − emb_int8 + vocab × 576 × 4` bayt olarak hesaplanmıştır (teorik); PSRAM'i aştıklarından kart hücreleri `sığmaz`, PC hızı `ölçülmedi`dir.
+
+Kart satırlarının kalite sütunları HF değil, karttaki `.bin`'in (int8 gömme) PC C motorundaki (`runt.exe`) ölçümüdür (`results/c_task_eval.csv`). Bu motor kartla 40/40 (Hat A) token düzeyinde aynı çıktıyı verir. En uzun üretim 37 token olduğundan kartın 48 token sınırı bu kümelerde sonucu etkilemez.
 
 
 ## Ek C. Final Modellerin Hiperparametreleri
@@ -1363,7 +1378,7 @@ Bu ekteki tablolar `eval/main_table.py` tarafından `results/*.csv` dosyalarınd
 
 **D.4 Donanım yazılımı durumu.** 2026-12-03 tarihli PC eşleşme koşuları sırasında çalışma ağacında commit'lenmemiş değişiklikler vardır (`export/c_ref/runt.c`, `firmware/llm_p4/main/{Kconfig.projbuild, llm.c, llm_math.h}`, `firmware/llm_p4/test/` altındaki kontrol betikleri ve beklenen çıktılar). Commit öncesi koşuların çalışma ağacı durumu kayıtlı değildir. Kart yeniden koşusunun (`serial_20261203_155105.log`) hangi derlemeyle yapıldığı da kayıtlı değildir.
 
-**D.5 Kart hızının iki değeri.** Aynı kart koşusu (`serial_20261203_155105.log`) için iki medyan raporlanmıştır. 2.885 tok/s, 40 koşunun (20 düz + 20 gramerli) medyanıdır. 2.8785 tok/s (tabloda 2.878) ise yalnızca 20 gramerli koşunun medyanıdır. Ana tablo gramerli satırı gösterdiği için ikincisini kullanır (`esp_compare.csv`, satır 186–225).
+**D.5 Kart hızının değerleri.** Denetim döneminde Hat A için iki kart koşusu vardır: `serial_20261203_155105.log` (`esp_compare.csv`, satır 186–225) ve `serial_20261203_165346.log` (satır 226–265); ikisi de 40/40 eşleşmiştir. Metinde geçen 2.885 tok/s, ilk koşunun 40 denemesinin (20 düz + 20 gramerli) medyanıdır. Ana tablo, tüm denemeleri eşleşen en yeni koşuyu kullanır: bu koşunun gramerli 20 denemesinin medyanı 2.8785 tok/s (tabloda 2.878), gramersiz 20 denemesinin medyanı 2.89 tok/s, 40 denemenin medyanı 2.8855 tok/s'dir. İlk koşunun gramerli medyanı da 2.8785'tir. Koşu saatleri (yerel 15:51 ve 16:53) iki denetim düzeltmesi commit'inin (`95c9d55` 16:06, `f13c2fa` 17:08) zamanlarıyla karşılaştırıldığında, ilk koşu birinci düzeltmeden önce, ikinci koşu iki düzeltme arasında yapılmıştır; hangi derlemenin karta yüklendiği ise log'da yazmaz. 2026-12-18'de kart güncel kaynaktan derlenen donanım yazılımıyla yeniden yüklenmiş ve final model 40/40 eşleşmiştir (`serial_20261218_035658.log`, satır 330–369): gramerli medyan 2.8785, gramersiz 2.89, 40 koşu medyanı 2.886 tok/s. Gramerli ve gramersiz medyanlar 2026-12-03 koşusuyla aynıdır (o koşunun 40 koşu medyanı 2.8855); ana tablo bu en yeni koşuyu kullanır.
 
 **D.6 Gizlilik.** Wi-Fi ağ adı ve parolası tezde ve ölçüm kayıtlarında yer almaz.
 

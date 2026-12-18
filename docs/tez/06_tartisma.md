@@ -1,5 +1,19 @@
 # 6. TARTIŞMA
 
+İki hattın aynı sıkıştırma adımlarındaki durumu Tablo 6.1'de yan yana verilmiştir. Hat A'nın sözlük satırı v2 zincirinden, diğer Hat A satırları v4 zincirindendir; kart satırında Hat A gramerli, Hat B gramersiz koşulmuştur.
+
+**Tablo 6.1.** Hat A ve Hat B'nin ana aşamalardaki özet değerleri.
+
+| Aşama | Hat A test_v3 EM | Hat A draft EM | Hat B bpb ctx1024 | Hat B bpb ctx2048 | Boyut (MiB) | Kart tok/s (A / B) | Kart = PC (A / B) |
+|---|---|---|---|---|---|---|---|
+| Orijinal model | ölçülmedi | 0.0000 | 0.9151 | 0.8906 | 256.6 | sığmaz / sığmaz | uygulanamaz / uygulanamaz |
+| Sözlük küçültme (8192 × 30) | ölçülmedi | 0.9126 | ölçülmedi | 1.2581 | 211.6 | sığmaz / sığmaz | uygulanamaz / uygulanamaz |
+| Damıtma (8192 × 24) | 0.9148 | 0.9709 | 1.1684 | 1.1393 | 171.1 | sığmaz / sığmaz | uygulanamaz / uygulanamaz |
+| Ternary QAT (final) | 0.8565 | 0.9515 | 1.2536 | 1.4917 | 25.36 | kart satırında / kart satırında | kart satırında / kart satırında |
+| ESP32-P4 kartı | 0.8520 | 0.9563 | ölçülmedi | ölçülmedi | 25.36 | 2.878 / 2.891 | 20/20 / 12/12 |
+
+*Kaynak:* `results/main_table_A.csv`, `results/main_table_B.csv` (Tablo 5.1 ve 5.2'nin ilgili satırları). Hat A kart satırının kalitesi PC C motorundandır (Tablo 5.9).
+
 ## 6.1 Ternary PTQ Neden Başarısız Oldu ve QAT Neden Gerekliydi?
 
 Bit genişliği deneyi (Tablo 5.3 ve 5.4), kuantizasyonun hangi noktada kırıldığını açıkça göstermektedir. 8 bit ve 4 bit PTQ'da modelin ağırlık dağılımı hâlâ yeterince ince temsil edilir. Bu nedenle kalite ya hiç düşmez (int8) ya da sınırlı ölçüde düşer (int4). Ternary düzeyde ise her satırın ağırlıkları yalnızca üç değere ({−s, 0, +s}) yuvarlanır. absmean ölçeği altında ağırlıkların yaklaşık üçte biri sıfıra düşer. Bu oran `A2_v16k_L30` için 0.3180, 16k temel model için 0.3181'dir. Geri kalan ağırlıkların göreli büyüklük bilgisi de kaybolur. Bu gürültü, eğitim olmadan geri alınamayacak kadar büyüktür. Sonuçta Hat A'da EM 0.0000'a düşer, Hat B'de bpb 5.58–7.07 aralığına çıkar.
@@ -17,14 +31,14 @@ Mimari seçimdeki belirleyici kısıt, modelin 32 MiB PSRAM'e KV önbelleği ve 
 
 - 16k × 30 ternary dosya (35.103 MiB) 32 MiB'a hiç sığmaz. 16k × 24 (29.895 MiB) ağırlık olarak sığar, ancak seq_len = 128 KV önbelleği (4.5 MiB) eklenince toplam bütçeyi aşar.
 - 8k × 24 (25.364 MiB) ve 16k × 20 (26.423 MiB), seq_len = 128 ile PSRAM'e sığan başlıca adaylardır.
-- Kalite açısından v4 adaylarından `QA4_v16k_L24` (0.8610) ile `QA4_v8k_L24_e16` (0.8565) çok yakındır. 16k × 24 kalitede biraz önde olsa da karta sığmamaktadır. 8k × 24 ise hem daha küçüktür hem de Wi-Fi/demo ağ tamponlarıyla birlikte PSRAM'e sığmaktadır. Bu nedenle 8k × 24 final kart modeli seçilmiştir.
-- Demo yapılandırmasında marj dardır: rezervler düşüldükten sonra yalnızca 268601 bayt (≈ 0.26 MiB) boş kalmaktadır. Daha büyük bir model veya daha uzun bağlam için yer yoktur.
+- Seçim kümesi dev_v3'te v4 adayları arasında en yüksek EM final modele aittir (`QA4_v8k_L24_e16` 0.8150; `QA4_v16k_L24` 0.7700, Tablo 5.5). 8k × 24 ayrıca Wi-Fi/demo ağ tamponlarıyla birlikte PSRAM'e sığmaktadır; 16k × 24'ün dosyası (29.895 MiB) çalışma tamponlarıyla birlikte 32 MiB'a sığmaz (`ternary_size.csv`, satır 3). Bu nedenle 8k × 24 final kart modeli seçilmiştir. test_v3'te 16k × 24 biraz öndedir (0.8610'a karşı 0.8565), ancak seçimde test_v3 kullanılmamıştır.
+- Demo yapılandırmasında marj dardır: yükleme betiğinin hesabına göre KV önbelleği, rezervler ve model düşüldükten sonra 667136 bayt (≈ 0.64 MiB) kalmaktadır (Bölüm 5.6). Daha büyük bir model veya daha uzun bağlam için yer yoktur.
 
-Hat B'de katman sayısının ve sözlüğün azalması bpb'yi kademeli olarak artırır, PC hızını ise yükseltir: 16k × 30 için 48.31 tok/s, 8k × 24 için 67.96 tok/s, 8k × 20 için 79.25 tok/s.
+Hat B'de katman sayısının ve sözlüğün azalması bpb'yi kademeli olarak artırır, aynı şekilli Hat A `.bin` dosyalarıyla ölçülen PC hızı ise yükselir: 16k × 30 için 55.07, 8k × 24 için 79.35, 8k × 20 için 87.14 tok/s (Tablo 5.7; tekrarlar arası sapma birkaç tok/s düzeyindedir).
 
 ## 6.3 Hat B: Uzun Kademeli QAT, Yalnız CE Ablasyonu ve Kalite Sınırları
 
-**Uzun kademeli QAT'ın kazancı.** 8k × 24 mimarisinde 1B tokenlık kademeli QAT, ctx 1024 protokolünde bpb'yi eski QAT'a göre 1.446729'dan 1.253621'e düşürmüştür. Bu değer FP damıtma modeline (1.168405) oldukça yakındır. İlk QAT kuyruğunda altı mimarinin hepsinde FP'den ternary'ye geçiş belirgin bir kayıp yaratmıştır. Örneğin 16k × 30'da bpb 1.016088'den 1.340099'a, 8k × 20'de 1.250550'den 1.481030'a çıkmıştır. 1B kademeli koşu, bu kaybın büyük kısmının eğitim bütçesinden kaynaklandığını göstermektedir.
+**Uzun kademeli QAT'ın kazancı.** 8k × 24 mimarisinde 1B tokenlık kademeli QAT, ctx 1024 protokolünde bpb'yi eski QAT'a göre 1.446729'dan 1.253621'e düşürmüştür. Bu değer FP damıtma modeline (1.168405) oldukça yakındır. İlk QAT kuyruğunda altı mimarinin hepsinde FP'den ternary'ye geçiş belirgin bir kayıp yaratmıştır. Örneğin 16k × 30'da bpb 1.016088'den 1.340099'a, 8k × 20'de 1.250550'den 1.481030'a çıkmıştır. 1B kademeli koşu, bu kaybın büyük kısmının daha uzun ve kademeli eğitimle giderilebildiğini göstermektedir. Ancak bütçe (100M → 1B) ve kademeli geçiş aynı anda değiştiği için kazancın hangi etkenden geldiği ayrıştırılmamıştır.
 
 **KD ile yalnız CE.** Aynı 16k × 24 mimaride ve aynı 100M token bütçesinde, öğretmensiz yalnız CE eğitimi her iki protokolde de KD'li eğitimden biraz daha iyi bpb vermiştir: ctx 2048'de 1.054176'ya karşı 1.070771, ctx 1024'te 1.080603'e karşı 1.096337. Bu sonuç, genel metin tarafında sabit α = 0.5 ve T = 2.0 ağırlıklandırmasının ve küçültülmüş sözlüğe yeniden normalize edilmiş yumuşak hedeflerin, sınırlı bütçede doğrudan CE yakınsamasını yavaşlatabildiğine işaret etmektedir. Genel metin sıkıştırmasında KD hiperparametrelerinin ayrıca ayarlanması gerekir. Bu ablasyon yalnızca Hat B'de yapılmıştır. Hat A için aynı sonuç çıkarılamaz.
 
@@ -32,21 +46,21 @@ Hat B'de katman sayısının ve sözlüğün azalması bpb'yi kademeli olarak ar
 
 1. **Tekrar döngüleri:** Greedy çözümlemede model aynı cümleyi art arda tekrarlama eğilimindedir. Örnek çıktılar: *"The Roman Empire was a great power that had a great impact on the world."* ve *"The process of photosynthesis is called photosynthesis."*
 2. **Olgusal hatalar:** 89681472 parametreli ve 1.58-bit gövdeli modelde ansiklopedik doğruluk zayıflamıştır. Örnek çıktılar: *"The capital of France is the capital of the United Kingdom."*, *"The largest planet in the solar system is the Sun."* ve *"Albert Einstein was born in 1890 in the United States."*
-3. **Bağlam penceresi sınırı:** Model seq_len = 1024 ile eğitildiği için ctx 2048 protokolünde 1.491683 bpb vermiştir. Bu değer eski QAT'ın 1.453300 değerinden kötüdür. 1B kademeli QAT'ın sağladığı iyileşme yalnızca eğitim bağlamı için geçerlidir.
+3. **Uzun bağlamda kötüleşme:** Yeni model ctx 2048 protokolünde 1.491683 bpb vermiştir; bu değer eski QAT'ın 1.453300 değerinden kötüdür. 1B kademeli QAT'ın sağladığı iyileşme ctx 1024 için gözlenmiştir. Eski QAT da seq_len = 1024 ile eğitildiğinden bu bozulmanın nedeni yalnızca eğitim bağlamı olamaz; token bütçesi ve kademeli geçişin etkisi ayrıştırılmamıştır.
 
 Bu bulgular, 135M ölçeğinde ternary sıkıştırmanın açık uçlu uzun metin üretimi için uygun olmadığını göstermektedir. Buna karşılık Hat A gibi dar alanlı, kısa bağlamlı ve şemayla kısıtlanmış görevlerde çok daha güvenilir sonuç verir.
 
 ## 6.4 Uçtan Uca Süre: Model mi, Ağ mı?
 
-Uçtan uca ölçüm (Tablo 5.11, Şekil 5.4) gecikmenin kaynağını açıkça ortaya koymaktadır. Medyan toplam süre 10131.25 ms'dir. Bunun 10064.75 ms'si kart üzerindeki model üretimidir. Bu süre 4115.75 ms prefill ve 6260.3 ms decode'dan oluşur. Seri aktarım (29.0 ms) ve Wi-Fi üzerinden HTTP gidiş-dönüşü (255.9 ms) toplam süre içinde küçük bir paya sahiptir.
+Uçtan uca ölçüm (Tablo 5.12, Şekil 5.4), 14 seçilmiş komutun üçer tekrarından (n = 42) oluşur. Bileşen medyanları ayrı ayrı hesaplandığından toplanamaz, ancak büyüklükleri gecikmenin kaynağını gösterir: medyan toplam süre (Enter → sunucu alış) 10131.25 ms, model üretimi medyanı 10064.75 ms'dir (prefill 4115.75 ms, decode 6260.3 ms). Seri aktarım (29.0 ms) ve Wi-Fi üzerinden HTTP gidiş-dönüşü (255.9 ms) bunlara göre küçüktür. Toplam süre sunucunun isteği aldığı anda biter; kullanıcının yanıtı gördüğü süre `to_reply_ms` medyanıdır (10216.75 ms).
 
-Dolayısıyla ESP32-P4 + ESP32-C6 yerel Wi-Fi mimarisi darboğaz değildir. Tepki süresini kısaltmanın yolu, cihaz üstü prefill ve decode hızını artırmaktır. Prefill süresinin toplamın yaklaşık %40'ı olması dikkat çekicidir. llama2.c tabanlı motorda prefill de konum konum, her token için ayrı bir ileri geçişle yapılmaktadır. Sabit önek önbelleği yalnızca ortak şablonu atlar, komutun kendisi hâlâ token token işlenir. Prefill'in birden çok konumu birlikte işleyen toplu (batched) matris çarpımıyla hızlandırılması bu nedenle önemli bir iyileştirme fırsatıdır.
+Dolayısıyla ESP32-P4 + ESP32-C6 yerel Wi-Fi mimarisi darboğaz değildir. Tepki süresini kısaltmanın yolu, cihaz üstü prefill ve decode hızını artırmaktır. Prefill medyanının toplam süre medyanının yaklaşık %40'ı büyüklüğünde olması dikkat çekicidir. llama2.c tabanlı motorda prefill de konum konum, her token için ayrı bir ileri geçişle yapılmaktadır. Sabit önek önbelleği yalnızca ortak şablonu atlar, komutun kendisi hâlâ token token işlenir. Prefill'in birden çok konumu birlikte işleyen toplu (batched) matris çarpımıyla hızlandırılması bu nedenle önemli bir iyileştirme fırsatıdır.
 
 ## 6.5 Kart–PC Eşleşmesi ve Deterministik Matematik
 
 Gömülü cihazda doğruluğu güvence altına almak için kart çıktılarının PC referansıyla birebir eşleşmesi zorunlu bir doğrulama kapısı olarak kullanılmıştır. Bu kapı olmasaydı, Hat B'deki 6/12 eşleşme bir model hatası mı yoksa platform farkı mı, bunu ayırt etmek mümkün olmazdı.
 
-Ayrışmanın nedeni ilginçtir. `libm` fonksiyonlarındaki 1 ULP'lik farklar Hat A testlerinde (düz ve gramerli) görünmemiş, yalnızca Hat B'nin serbest metin testlerinde ortaya çıkmıştır. Serbest metinde iki aday tokenın olasılıkları neredeyse eşit olduğunda bu küçük fark argmax'ı değiştirir. Ardından sonraki tüm tokenlar farklılaşır. Deterministik `llm_math.h` ile iki platform aynı IEEE işlem dizisini kullanmaya başlamıştır. Sonuçta Hat B'de 12/12, Hat A'da 40/40 eşleşme elde edilmiştir.
+Ayrışmanın olası nedeni ilginçtir. Ayrışma Hat A testlerinde (düz ve gramerli) görülmemiş, yalnızca Hat B'nin serbest metin testlerinde ortaya çıkmıştır. Olası mekanizma şudur: `libm` fonksiyonlarındaki 1 ULP'lik farklar, iki aday tokenın olasılıkları neredeyse eşit olduğunda argmax'ı değiştirebilir. Ayrışma anındaki logitler kaydedilmediğinden bu mekanizma doğrudan gösterilmemiştir. Ardından sonraki tüm tokenlar farklılaşır. Deterministik `llm_math.h` ile iki platform aynı IEEE işlem dizisini kullanmaya başlamıştır. Sonuçta Hat B'de 12/12, Hat A'da 40/40 eşleşme elde edilmiştir.
 
 İki bağımsız kod denetiminden sonra yapılan düzeltmeler (`double` işlemlerinin IEEE `libgcc`'ye yönlendirilmesi, `STRICT_FP` zorlaması, `-ffp-contract=off` koruması ve UB korumaları) bu determinizmin yanlışlıkla bozulmasını önler. Düzeltmelerden önce ve sonra yapılan PC eşleşme testlerinin hepsi özdeş çıkmıştır (Tablo 5.9). Kart yeniden koşusunda da 40/40 eşleşme alınmıştır.
 
@@ -60,9 +74,9 @@ Başlangıç planında MQTT düşünülmüş, ancak uygulamada HTTP (`POST /api/
 
 ## 6.7 Benzer Çalışmayla Karşılaştırma: PFor
 
-Aynı çip ailesinde çalışan açık kaynaklı PFor [18] ile karşılaştırma Tablo 6.1'de verilmiştir. PFor değerleri projenin kendi deposundan (`README.md`, kaynak dosyalar, v1.0.1 sürümü), bu tezin değerleri `results/*.csv` dosyalarından alınmıştır. Ayrıntılı karşılaştırma proje deposunda `docs/pfor_comparison.md` dosyasındadır.
+Aynı çip ailesinde çalışan açık kaynaklı PFor [18] ile karşılaştırma Tablo 6.2'de verilmiştir. PFor değerleri projenin kendi deposundan (`README.md`, kaynak dosyalar, v1.0.1 sürümü), bu tezin değerleri `results/*.csv` dosyalarından alınmıştır. Ayrıntılı karşılaştırma proje deposunda `docs/pfor_comparison.md` dosyasındadır.
 
-**Tablo 6.1.** PFor ile bu tezin karşılaştırılması.
+**Tablo 6.2.** PFor ile bu tezin karşılaştırılması.
 
 | Özellik | PFor (v1.0.1) | Bu tez, Hat A (`QA4_v8k_L24_e16`) | Bu tez, Hat B (`QB_v8k_L24_1B_ramp`) |
 |---|---|---|---|
@@ -72,7 +86,7 @@ Aynı çip ailesinde çalışan açık kaynaklı PFor [18] ile karşılaştırma
 | Sözlük / kart bağlamı | 32768 / 1024 | 8192 / 128 | 8192 / 128 |
 | Model dosyası | 41972973 bayt | 26595840 bayt (25.364 MiB) | 26595840 bayt |
 | Kart, çip, saat | WT9932P4-Tiny, v1.3, 360 MHz, 16 MB flash | Waveshare ESP32-P4-WIFI6, v3.2, 400 MHz, 32 MB flash | aynı |
-| Kart hızı | ~9 tok/s (protokol belirtilmemiş) | 2.885 tok/s (40 koşu medyanı); `LLM_BENCH` 2.879 | 2.904 tok/s (12 koşu medyanı); `LLM_BENCH` 3.006 |
+| Kart hızı | ~9 tok/s (protokol belirtilmemiş) | 2.878 tok/s (gramerli 20 koşu medyanı; gramersiz 2.890); `LLM_BENCH` 2.879 | 2.891 tok/s (12 koşu medyanı, 2026-12-18; ilk koşuda 2.904); `LLM_BENCH` 3.006 |
 | Görev doğruluğu | Bildirilmemiş (nitel: çoğu zaman anlamsız) | test_v3 (gramerli) EM 0.8520; test_draft EM 0.9612 | Uygulanamaz |
 | WikiText-2 bpb | Bildirilmemiş | ölçülmedi | 1.253621 (ctx 1024 / stride 512) |
 | Kart ↔ PC doğrulama | Bildirilmemiş | 40/40; PC host ↔ `runt` 80/80 + 80/80 | 12/12; PC host ↔ `runt` 120/120 + 120/120 |

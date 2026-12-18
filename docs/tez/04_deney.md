@@ -20,7 +20,7 @@ Deneylerde kullanılan donanım ve yazılım Tablo 4.1'de özetlenmiştir.
 | | Bellek | 32 MiB PSRAM (200 MHz), 32 MiB flash |
 | | Yazılım | ESP-IDF v5.5.6 |
 
-*Kaynak:* `results/env_info.csv`, `results/ternary_c_speed.csv`, `results/esp_mem_budget.csv`. Colab GPU adları `README.md` ve `CLAUDE.md` proje notlarından alınmıştır. VRAM ve sürücü bilgisi kayıtlı değildir.
+*Kaynak:* `results/env_info.csv`, `results/ternary_c_speed.csv`, `results/esp_mem_budget.csv`. Yerel PC GPU bilgisi `results/env_info.csv` satır 2–3'tendir. Colab GPU adları `README.md` ve `CLAUDE.md` proje notlarından alınmıştır; Colab GPU'larının VRAM ve sürücü bilgisi kayıtlı değildir.
 
 ## 4.2 Hat A Değerlendirme Protokolü
 

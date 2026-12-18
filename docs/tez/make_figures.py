@@ -176,11 +176,11 @@ def fig_esp_speed():
         return statistics.median(v)
 
     items = [
-        ("TMAC\n2 çekirdek", "serial_20261126_163401.log"),
-        ("+ önek KV\nönbelleği", "serial_20261126_173947.log"),
-        ("PIE SIMD\n+ önek", "serial_20261126_184706.log"),
-        ("+ llm_math.h\n(Hat A v4)", "serial_20261127_004659.log"),
-        ("denetim sonrası\nyeniden koşu", "serial_20261203_155105.log"),
+        ("TMAC\n2 çekirdek\n(v2 modeli)", "serial_20261126_163401.log"),
+        ("+ önek KV\n(v2 modeli)", "serial_20261126_173947.log"),
+        ("PIE SIMD\n+ önek\n(final model)", "serial_20261126_184706.log"),
+        ("+ llm_math.h\n(final model)", "serial_20261127_004659.log"),
+        ("2026-12-03\nkoşusu\n(final model)", "serial_20261203_165346.log"),
     ]
     vals = [med(l) for _, l in items]
     fig, ax = plt.subplots(figsize=(8, 3.6))

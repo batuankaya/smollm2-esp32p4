@@ -1,0 +1,13 @@
+log,line,model_bin,model_sha256,grammar_runs,evidence
+serial_20261126_163401.log,A,QA_v8k_L24_t2.bin,9b7f15280aaf966d4f41d4b5cb19c68e8cba7882642079423775ed51329ed977,odd,compare_tokens.py: expected_ternary.txt@d023576 ile 40/40 (rc=0); @1c05a30 ile fark
+serial_20261126_173947.log,A,QA_v8k_L24_t2.bin,9b7f15280aaf966d4f41d4b5cb19c68e8cba7882642079423775ed51329ed977,odd,compare_tokens.py: expected_ternary.txt@d023576 ile 40/40 (rc=0); @1c05a30 ile fark
+serial_20261126_184706.log,A,QA4_v8k_L24_e16_t2.bin,f18e5097b9ccd7c957bae8351a697633a99a4e59512517cbeee0f89e2682b880,odd,compare_tokens.py: expected_ternary.txt@1c05a30 ile 40/40 (rc=0); @d023576 ile fark
+serial_20261127_004659.log,A,QA4_v8k_L24_e16_t2.bin,f18e5097b9ccd7c957bae8351a697633a99a4e59512517cbeee0f89e2682b880,odd,compare_tokens.py: expected_ternary.txt@1c05a30 ile 40/40 (rc=0)
+serial_20261203_155105.log,A,QA4_v8k_L24_e16_t2.bin,f18e5097b9ccd7c957bae8351a697633a99a4e59512517cbeee0f89e2682b880,odd,compare_tokens.py: expected_ternary.txt@1c05a30 ile 40/40 (rc=0)
+serial_20261203_165346.log,A,QA4_v8k_L24_e16_t2.bin,f18e5097b9ccd7c957bae8351a697633a99a4e59512517cbeee0f89e2682b880,odd,compare_tokens.py: expected_ternary.txt@1c05a30 ile 40/40 (rc=0)
+serial_20261127_000906.log,B,QB_v8k_L24_1B_ramp_t2.bin,bbdf040b6283e0859bc8eb9c36de15812d3797ae71371397080d4e80de01e402,none,expected_lineB.txt@b985e8e (tek hat B referansı); 6/12
+serial_20261127_003449.log,B,QB_v8k_L24_1B_ramp_t2.bin,bbdf040b6283e0859bc8eb9c36de15812d3797ae71371397080d4e80de01e402,none,expected_lineB.txt@b985e8e ile 12/12
+serial_20261218_015331.log,A,QA_v8k_L24_t2.bin,9b7f15280aaf966d4f41d4b5cb19c68e8cba7882642079423775ed51329ed977,odd,2026-12-18 bilinçli koşu: build_oldA (CONFIG_LLM_PART_MODEL_FILE=QA_v8k_L24_t2.bin) model-flash; expected_ternary.txt (QA_v8k_L24) ile 40/40
+serial_20261218_023703.log,B,QB_v8k_L24_1B_ramp_t2.bin,bbdf040b6283e0859bc8eb9c36de15812d3797ae71371397080d4e80de01e402,none,2026-12-18 bilinçli koşu: build_b güncel kaynak (f13c2fa sonrası) model-flash; expected_lineB.txt (QB_v8k_L24_1B_ramp) ile 12/12
+serial_20261218_031707.log,B,QB_v8k_L24_t2.bin,21ccb9c73cef0dd7ebe371440ffdf2e8e4918a4a206237af9f45e33350195652,none,"2026-12-18 bilinçli koşu: build_b uygulaması + parttool ile model bölümüne QB_v8k_L24_t2.bin; expected_lineB_oldQB.txt ile 12/12, expected_lineB.txt (1B) ile 0/12"
+serial_20261218_035658.log,A,QA4_v8k_L24_e16_t2.bin,f18e5097b9ccd7c957bae8351a697633a99a4e59512517cbeee0f89e2682b880,odd,"2026-12-18 kartı final modele geri döndürme: build_t güncel kaynak, model-flash + flash; expected_ternary.txt (git HEAD ile aynı) ile 40/40"

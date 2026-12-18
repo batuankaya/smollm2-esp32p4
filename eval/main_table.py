@@ -101,6 +101,7 @@ esp = rd("esp_compare.csv")
 ptq_bits = rd("ptq_bits.csv", required=False)
 e2e = rd("e2e_latency.csv", required=False)
 b1024 = rd("lineB_bpb_ctx1024.csv", required=False)
+cte = rd("c_task_eval.csv", required=False)
 
 BPB2048 = pd.concat([rd(n) for n in ["baseline.csv", "pruning_bpb.csv", "distill_bpb.csv", "qat_bpb.csv"]],
                     ignore_index=True)
@@ -159,9 +160,19 @@ def ptq_shape(name):
     return (int(m.group(1)) * 1024, int(m.group(2))) if m else ("?", "?")
 
 
+def t2_fp32emb_bytes(vocab, layers):
+    """Ternary gövde + fp32 gömme: file_t2 - emb_int8 + vocab*dim*4 (dim = (emb_int8 - 4*vocab)/vocab; int8 gömme satır ölçekli)."""
+    r = last(tsize, vocab=vocab, n_layers=layers)
+    dim = (int(r.emb_int8) - 4 * vocab) // vocab
+    size = int(r.file_t2) - int(r.emb_int8) + vocab * dim * 4
+    return size, (f"ternary_size.csv:{vocab}x{layers} file_t2 - emb_int8 + fp32 gömme ({vocab}×{dim}×4) "
+                  f"(teorik; ptq_bits.csv embed=fp32)")
+
+
 def ptq_size(cfg, vocab, layers, row):
-    if cfg.startswith("t_row"):
-        t2_size(vocab, layers, row)
+    if cfg.startswith("t_row"):   # ptq_bits.csv: embed=fp32 -> v3 .bin (int8 gömme) boyutu + gömme farkı
+        size, src = t2_fp32emb_bytes(vocab, layers)
+        row.put("boyut_MiB", size / 2**20, src, 2)
         return
     fmt = "int8" if cfg.startswith("int8") else "int4"
     r = last(mem, vocab=vocab, n_layers=layers, format=fmt)
@@ -171,28 +182,25 @@ def ptq_size(cfg, vocab, layers, row):
         row.put("boyut_MiB", float(r.total_MB), f"memory_budget.csv:{fmt} {vocab}x{layers} (teorik)", 1)
 
 
-PC_SHAPE_NOTE = ("PC_tok_s şekil eşleşmesi: ternary_c_speed.csv'de yalnız QA_v8k_L24_t2.bin (v8k×24), ptq_A2_v8k_L20_row_t2.bin (v8k×20) "
-                 "ve ptq_A2_v16k_L30_row_t2.bin (v16k×30) ölçülmüş. Başka bir modelin .bin'i ile aynı vocab×katman şekline sahip hücrelere "
-                 "(Hat A #16 ve #18-#21 [#17 kendi .bin: QA_v8k_L24], Hat B PTQ t_row_a8 satırları #10 ve #15, Hat B #16-#18, Hat B adayları alt tablosu #2-#4) bu değer şekil "
-                 "eşleşmesiyle yazıldı; o modellerin kendi .bin'i ayrıca ölçülmedi. Dayanak: hız yalnız şekle bağlı, ağırlık değerlerine "
-                 "değil — export/c_ref/runt.c matmul_ternary iç döngüleri (RUNT_MATMUL=0 ve 1) yalnız n, d ve nb=n/4 ile sınırlı sabit "
-                 "uzunluklu döngüler, ağırlık/aktivasyon değerine bağlı dallanma içermez (yalnız 1 KiB'lık TRIT_LUT'ta değer-bağımlı "
-                 "adres, önbellekte kalır). Bu, kod okumasından çıkarım; ölçülmüş değildir, yani 'varsayım'dır (aynı şekilli farklı "
-                 "ağırlıkla ayrı ölçüm yapılmadı). Kartın llm.c çekirdekleri (TMAC/PIE) bu PC hücrelerinde kullanılmaz.")
+PC_NOTE = ("PC_tok_s: ternary_c_speed.csv'de o satırın kendi .bin'i için en son ölçüm (runt, 1 thread, n_gen=64, EOS'ta "
+           "durmadan). Şekil eşleşmesi kullanılmaz: aynı şekilli farklı .bin'ler bile farklı hız verebilir (ör. 8k×20 "
+           "ptq_A2_v8k_L20_row_t2.bin ve QA_v8k_L20_t2.bin; fark tekrar sapması düzeyinde). Kendi .bin'i olmayan satır 'ölçülmedi'. runt.exe 2026-12-03'te "
+           "yeniden derlendiği için bu tarihten önceki ölçümler filtrelenir; 1 thread ve n_gen=64 dışındaki satırlar da alınmaz (en yeni zaman damgası).")
 
 
-def pc_speed(vocab, layers, row, fmt="v3_ternary", program="runt", exact_bin=None):
-    """ternary_c_speed.csv: model_bin adından (v8k/v16k, L<n>) şekil eşleşmesi; hız yalnızca şekle bağlıdır."""
-    sub = tspeed[(tspeed.format == fmt) & (tspeed.program == program)]
+def pc_speed(vocab, layers, row, fmt="v3_ternary", program="runt", exact_bin=None, col="PC_tok_s"):
+    """ternary_c_speed.csv: yalnız exact_bin (o satırın kendi .bin'i); 1 thread, n_gen=64, 2026-12-03 sonrası, en yeni zaman damgası."""
+    sub = tspeed[(tspeed.format == fmt) & (tspeed.program == program) & (tspeed.threads.astype(int) == 1)
+                 & (tspeed.n_gen.astype(int) == 64) & (tspeed.timestamp.astype(str) >= "2026-12-03")]
+    sub = sub.sort_values("timestamp")
     vk = f"v{vocab // 1024}k"
     cand = sub[sub.model_bin.str.contains(f"{vk}_L{layers}_", regex=False)]
-    if exact_bin:
-        cand = cand[cand.model_bin == exact_bin]
+    cand = cand[cand.model_bin == exact_bin] if exact_bin else cand.iloc[0:0]
     if len(cand) == 0:
-        row.put("PC_tok_s", MISSING)
+        row.put(col, MISSING)
         return None
     r = cand.iloc[-1]
-    row.put("PC_tok_s", float(r.tok_s_median), f"ternary_c_speed.csv:{r.model_bin} ({r.program}, {r.threads} thread)", 2)
+    row.put(col, float(r.tok_s_median), f"ternary_c_speed.csv:{r.model_bin} ({r.program}, {r.threads} thread)", 2)
     return r
 
 
@@ -232,35 +240,114 @@ def esp_logs():
 ESPLOG = esp_logs()
 
 
-def esp_latest(line):
-    """Hattın tüm koşuları eşleşen (match=True) en son kartı koşusu."""
+# Kart koşusu -> model eşlemesi: results/esp_run_models.csv (seri log token'larının PC referanslarıyla
+# karşılaştırılmasından; esp_compare.csv model adı tutmaz). grammar_runs: 'odd' = tek indeksli koşular gramerli
+# (LLM_CASE sırası plain, grammar, ...), 'none' = gramersiz suite. Böylece temiz klonda seri loglar gerekmez.
+RUNMAP = {r.log: r for r in rd("esp_run_models.csv").itertuples()}
+
+
+def esp_run(model_bin):
+    """Bu .bin'in tüm koşuları eşleşen en yeni kart koşusu."""
     best = None
     for lg, g in esp.groupby("log"):
-        if lg not in ESPLOG or ESPLOG[lg][0] != line:
+        m = RUNMAP.get(lg)
+        if m is None or m.model_bin != model_bin:
             continue
         if not g.match.astype(str).str.lower().eq("true").all():
             continue
         t = g.timestamp_utc.max()
         if best is None or t > best[0]:
-            best = (t, lg, g)
+            best = (t, lg, g, m)
     return best
 
 
-def esp_cells(line, row, grammar_only=False):
-    b = esp_latest(line)
+def card_cells(row, model_bin, mode):
+    """mode: 'grammar' ya da 'plain'. tok/s ve kart=PC aynı alt kümeden (aynı payda)."""
+    b = esp_run(model_bin)
     if b is None:
         row.put("kart_tok_s", MISSING)
         row.put("kart=PC", MISSING)
         return
-    _, lg, g = b
-    n_ok = int(g.match.astype(str).str.lower().eq("true").sum())
-    gram = ESPLOG[lg][3]
-    sel, what = g, "tüm"
-    if grammar_only and gram:   # gramerli kart satırı: yalnız grammar koşularının medyanı (plain karışmaz)
-        sel, what = g[g.run.isin(gram)], "yalnız grammar"
-    row.put("kart_tok_s", float(sel.tok_per_s.median()),
-            f"esp_compare.csv:{lg} medyan {len(sel)} koşu ({what}); {ESPLOG[lg][1]}", 3)
-    row.put("kart=PC", f"{n_ok}/{len(g)}", f"esp_compare.csv:{lg} match sütunu (tüm koşular)")
+    _, lg, g, m = b
+    ok = g.match.astype(str).str.lower().eq("true")
+    gram = (g.run % 2 == 1) if m.grammar_runs == "odd" else (g.run < 0)
+    sel = gram if mode == "grammar" else ~gram
+    if sel.sum() == 0:
+        row.put("kart_tok_s", MISSING)
+        row.put("kart=PC", MISSING)
+        return
+    what = ("gramerli" if mode == "grammar" else "gramersiz") + ("" if m.grammar_runs == "odd" else ", tümü")
+    src = f"esp_compare.csv:{lg} {int(sel.sum())} koşu ({what}); model {model_bin} (esp_run_models.csv)"
+    row.put("kart_tok_s", float(g[sel].tok_per_s.median()), src + " medyan", 3)
+    row.put("kart=PC", f"{int(ok[sel].sum())}/{int(sel.sum())}", src + " match sütunu")
+
+
+ON_CARD_ROW = "kart satırında"   # HF aşaması; aynı .bin'in kart ölçümü ayrı kart satırında
+
+
+def c_quality(row, model_bin, mode):
+    """Kart satırı kalitesi: results/c_task_eval.csv (runt.exe = kartla token düzeyinde aynı motor)."""
+    for test, cols in [("test_draft", ["draft_json_valid", "draft_EM", "draft_intent", "draft_slot_f1"]), ("test_v3", ["v3_EM"])]:
+        r = last(cte, model_bin=f"checkpoints/export/{model_bin}", mode=mode, test=test) if cte is not None else None
+        if r is None:
+            for c in cols:
+                row.put(c, MISSING)
+            continue
+        s = f"c_task_eval.csv:{model_bin}/{mode}/{test} (n={int(r.n)}, PC C motoru runt.exe)"
+        vals = {"draft_json_valid": r.json_valid, "draft_EM": r.exact_match, "draft_intent": r.intent_acc,
+                "draft_slot_f1": r.slot_f1, "v3_EM": r.exact_match}
+        for c in cols:
+            row.put(c, float(vals[c]), s)
+
+
+# Karta sığmayan modeller: kart hücreleri "sığmaz" (ağırlıklar tek başına kartın PSRAM'inden büyük).
+NOFIT = "sığmaz"
+PSRAM_B = int(rd("esp_mem_budget.csv").psram_bytes.iloc[0])
+
+
+def kart_fit(row, vocab, layers, fmt):
+    """Gerekli koşul: mevcut tam PSRAM kopyalı yüklemede ağırlıklar tek başına PSRAM'i aşıyorsa model kartta çalışamaz.
+    fmt: fp16/int8/int4 -> memory_budget.csv total (teorik); t2 -> ternary_size.csv file_t2; 360M -> parametre × 2 bayt
+    (fp16 alt sınırı). Sığmıyorsa kart_tok_s 'sığmaz', kart=PC 'uygulanamaz'. Sığması çalışacağı anlamına gelmez
+    (KV önbelleği, çalışma tamponları ve rezerv ayrıca gerekir; Tablo 5.8)."""
+    if fmt == "360M":
+        n = int(row["parametre"])
+        size, src = 2 * n, f"parametre {n} × 2 bayt (fp16 alt sınırı)"
+    elif fmt == "t2fp32":
+        size, src = t2_fp32emb_bytes(vocab, layers)
+    elif fmt == "t2":
+        r = last(tsize, vocab=vocab, n_layers=layers)
+        size, src = int(r.file_t2), f"ternary_size.csv:{vocab}x{layers} file_t2"
+    else:
+        r = last(mem, vocab=vocab, n_layers=layers, format=fmt)
+        size = int(r.embedding_bytes) + int(r.body_bytes) + int(r.other_bytes)
+        src = f"memory_budget.csv:{fmt} {vocab}x{layers} (teorik)"
+    if size <= PSRAM_B:
+        return True
+    s = f"{src} = {size} bayt > PSRAM {PSRAM_B} bayt (esp_mem_budget.csv psram_bytes)"
+    row.put("kart_tok_s", NOFIT, s)
+    row.put("kart=PC", "uygulanamaz", s)
+    return False
+
+
+KART_NOTE = ("Kart sütunları: yalnız o satırın kendi .bin'i kartta koşturulduysa dolu (koşu -> model: esp_run_models.csv); "
+             "şekil eşleşmesi kullanılmaz. Final modellerin kart ölçümü ayrı kart satırlarındadır (HF aşaması satırında "
+             "'kart satırında'). tok/s ve kart=PC aynı koşu alt kümesinden (gramerli/gramersiz). Karta sığmayan modeller "
+             "(mevcut tam PSRAM kopyalı yüklemede ağırlıklar > PSRAM) 'sığmaz'; kart=PC 'uygulanamaz'. fp32 aktivasyonlu "
+             "PTQ t_row: motorda fp32 aktivasyon yolu (matmul_ternary_f32) var, ancak ptq_bits.csv yapılandırmasında gömme "
+             "fp32'dir ve .bin biçimi yalnız int8 gömme kabul eder (llm.c efmt=1); bu yapılandırmalar .bin olarak "
+             "dışa aktarılmadı, hız ölçülmedi. Kart tok/s her koşuda (n_gen-1)/decode süresi, stop_eos=1; aynı istem seti.")
+
+
+def kart_fill(rows):
+    """Kart hücresi boş kalan satırlarda yalnız sığmama kontrolü."""
+    for r in rows:
+        if r["kart_tok_s"] != MISSING or not str(r["vocab"]).isdigit():
+            continue
+        v, L, fmt = int(r["vocab"]), int(r["katman"]), r["format"]
+        kind = ("360M" if "360M" in r["model/yol"] else "int8" if "int8 (" in fmt else "int4" if "int4 (" in fmt
+                else "t2fp32" if ("ternary" in fmt and "emb=fp32" in fmt) else "t2" if "ternary" in fmt else "fp16")
+        kart_fit(r, v, L, kind)
 
 
 # --------------------------------------------------------------------------- hat A
@@ -368,7 +455,7 @@ def build_A():
     t2_size(16384, 30, r)
     pc_speed(16384, 30, r, exact_bin="ptq_A2_v16k_L30_row_t2.bin")
     rows.append(r)
-    note("PTQ ternary yalnızca A2_v16k_L30 için ölçülmüş (qat.csv); final şekil (v8k L24) için PTQ ölçümü yok. "
+    note("qat.csv'de PTQ ternary yalnız A2_v16k_L30 için var; 8k×24 PTQ ölçümleri ptq_bits.csv'dedir (aşağıdaki PTQ satırları). "
          "qat.csv satırında test seti yazmıyor; n=206 olduğundan test_draft varsayıldı.")
 
     # 12) PTQ int8 / int4 / ternary: results/ptq_bits.csv (eval/ptq_bits.py; aynı fp32 distill checkpoint'inden)
@@ -391,8 +478,6 @@ def build_A():
             if v is not None:
                 r.put("v3_EM", float(v.exact_match), f"ptq_bits.csv:{name}/{cfg}/test_v3 (n={int(v.n)})")
             ptq_size(cfg, vocab, layers, r)
-            if cfg == "t_row_a8":   # runt.exe int8 aktivasyonlu; fp32 aktivasyonlu t_row için PC hızı yazılmaz
-                pc_speed(vocab, layers, r, exact_bin="QA_v8k_L24_t2.bin" if (vocab, layers) == (8192, 24) else None)
             rows.append(r)
         note("PTQ int8/int4/ternary satırları ptq_bits.csv'den (kaynak A2_v8k_L24 distill, v2 verisi; fake-quant, "
              "blok ağırlıkları; embedding fp32 bırakılmış). Boyut sütunu bu satırlarda memory_budget.csv TEORİK "
@@ -418,11 +503,16 @@ def build_A():
         r = mk("7 ternary QAT", stage_model, veri, 8192, 24, "ternary t2 + int8 emb, int8 aktivasyon")
         te_cells(r, tdraft, tv3)
         t2_size(8192, 24, r)
-        pc_speed(8192, 24, r, exact_bin="QA_v8k_L24_t2.bin")
+        own = {"checkpoints/qat/QA_v8k_L24": "QA_v8k_L24_t2.bin", "qat/QA4_v8k_L24_e16 (FINAL)": "QA4_v8k_L24_e16_t2.bin"}.get(stage_model)
+        pc_speed(8192, 24, r, exact_bin=own)
+        if own == "QA_v8k_L24_t2.bin":
+            card_cells(r, own, "plain")
+        elif own:
+            r.put("kart_tok_s", ON_CARD_ROW)
+            r.put("kart=PC", ON_CARD_ROW)
         rows.append(r)
-    note("PC tok/s: ternary_c_speed.csv'de yalnız QA_v8k_L24_t2.bin (v2 QAT) var; QA4_* modelleri aynı mimari "
-         "(v8k L24, aynı .bin şekli/çekirdek) olduğundan aynı değer şekil eşleşmesiyle yazıldı, final model için ayrı ölçüm yok.")
-    note(PC_SHAPE_NOTE)
+    note("QA4_v8k_L24 (v4, standart bütçe) checkpoint'i yerelde yok (Colab); .bin'i dışa aktarılmadı: PC ve kart hızı ölçülmedi.")
+    note(PC_NOTE)
     note("Ternary dosya boyutu ternary_size.csv'den (vocab×katman) alındı; QA4_v8k_L24_e16_t2.bin için ayrı boyut satırı yok.")
 
     # 16) kısıtlı çözümleme (gramer), final model
@@ -430,22 +520,26 @@ def build_A():
            "ternary t2 + gramer maskesi")
     te_cells(r, "QA4_v8k_L24_e16_constrained__draft", "QA4_v8k_L24_e16_constrained__test3")
     t2_size(8192, 24, r)
-    pc_speed(8192, 24, r, exact_bin="QA_v8k_L24_t2.bin")
+    pc_speed(8192, 24, r, exact_bin="QA4_v8k_L24_e16_t2.bin")
+    r.put("kart_tok_s", ON_CARD_ROW)
+    r.put("kart=PC", ON_CARD_ROW)
     rows.append(r)
 
-    # 17) ESP kartı (final model, gramerli)
-    r = mk("9 ESP32-P4 kartı", "QA4_v8k_L24_e16_t2.bin + grammar_v2 (kartta)", "v4", 8192, 24,
-           "ternary t2 + gramer, kart")
-    te_cells(r, "QA4_v8k_L24_e16_constrained__draft", "QA4_v8k_L24_e16_constrained__test3")
-    t2_size(8192, 24, r)
-    pc_speed(8192, 24, r, exact_bin="QA_v8k_L24_t2.bin")
-    esp_cells("A", r, grammar_only=True)
-    rows.append(r)
-    note("ESP kartı satırı: esp_compare.csv model adı tutmuyor; model kimliği en güncel serial log'un tokenizer adından "
-         "(tok_v8k.bin) ve esp_ternary_pc_check_v4model.csv (QA4_v8k_L24_e16_t2.bin) kaydından çıkarıldı. Kalite sütunları "
-         "kartta ölçülmedi, PC'deki (kısıtlı) değerle aynı; kart=PC (40/40) aynı çıktı kontrolü, doğruluk ölçümü değil.")
-    note("Hat A kartı tok/s: yalnız gramerli (LLM_CASE ... grammar) koşuların medyanı; kart=PC tüm koşular. Log->hat eşlemesi "
-         "firmware/llm_p4/test/out/serial_*.log içindeki 'gomulu tokenizer:' satırından (tok_v8k.bin = A, tok_lineB.bin = B); esp_compare.csv'nin kendisinde hat/model alanı yok.")
+    # 17-18) ESP kartı (final .bin): gramerli ve gramersiz. Kalite = PC C motoru (kartla token düzeyinde aynı)
+    for stage, mode, fmt in [("9 ESP32-P4 kartı (gramerli)", "grammar", "ternary t2 + int8 emb + gramer, kart"),
+                             ("9 ESP32-P4 kartı (gramersiz)", "plain", "ternary t2 + int8 emb, kart")]:
+        r = mk(stage, "QA4_v8k_L24_e16_t2.bin" + (" + grammar_v2" if mode == "grammar" else "") + " (kartta)", "v4", 8192, 24,
+               fmt + "; kalite: PC C motoru runt.exe (fp32 hesap)")
+        c_quality(r, "QA4_v8k_L24_e16_t2.bin", mode)
+        t2_size(8192, 24, r)
+        pc_speed(8192, 24, r, exact_bin="QA4_v8k_L24_e16_t2.bin")
+        card_cells(r, "QA4_v8k_L24_e16_t2.bin", mode)
+        rows.append(r)
+    note("ESP kartı satırları: kalite sütunları HF değil, kartta koşan .bin'in (int8 gömme) PC C motorundaki ölçümü "
+         "(c_task_eval.csv; runt.exe kartla 20 istem × 2 kipte token düzeyinde aynı). En uzun üretim 37 token: kartın 48 "
+         "token / seq 128 sınırları bu kümelerde sonucu etkilemez (results/preds/c_task_eval_*).")
+    kart_fill(rows)
+    note(KART_NOTE)
 
     for r in rows:
         r.finish()
@@ -513,21 +607,23 @@ def build_B():
         r = mkB(name, path, 8192, 24, "ternary t2 + int8 emb, int8 aktivasyon")
         bpb_cells(r, key, tag2048)
         t2_size(8192, 24, r)
-        pc_speed(8192, 24, r, exact_bin="QA_v8k_L24_t2.bin")
+        own = "QB_v8k_L24_1B_ramp_t2.bin" if "1B" in name else "QB_v8k_L24_t2.bin"
+        pc_speed(8192, 24, r, exact_bin=own)
+        if "1B" in name:
+            r.put("kart_tok_s", ON_CARD_ROW)
+            r.put("kart=PC", ON_CARD_ROW)
+        else:
+            card_cells(r, own, "plain")
         rows.append(r)
 
-    # kart: yalnız yeni 1B model (esp_lineB_pc_check.csv: QB_v8k_L24_1B_ramp_t2.bin)
-    r = mkB("6 ESP32-P4 kartı", "QB_v8k_L24_1B_ramp_t2.bin (kartta)", 8192, 24, "ternary t2, kart")
-    bpb_cells(r, "qat/qb_v8k_l24_1b_ramp", "QB_v8k_L24_1B_ramp_ctx2048")
+    # kart: yeni 1B model. bpb kartta/C motorunda ölçülmedi (HF değeri satır 17'de)
+    r = mkB("6 ESP32-P4 kartı", "QB_v8k_L24_1B_ramp_t2.bin (kartta)", 8192, 24, "ternary t2 + int8 emb, kart")
     t2_size(8192, 24, r)
-    pc_speed(8192, 24, r, exact_bin="QA_v8k_L24_t2.bin")
-    esp_cells("B", r)
+    pc_speed(8192, 24, r, exact_bin="QB_v8k_L24_1B_ramp_t2.bin")
+    card_cells(r, "QB_v8k_L24_1B_ramp_t2.bin", "plain")
     rows.append(r)
-    note("Hat B kartı: eski 100M token QB modelinin karta yüklendiğine dair kayıt yok (esp_lineB_pc_check.csv yalnız "
-         "QB_v8k_L24_1B_ramp_t2.bin); kart satırı yalnız yeni 1B model için. Kart koşusu = esp_compare_lineB_v2.log "
-         "(serial_20261127_003449, 12/12); önceki koşu (esp_compare_lineB.log) 6/12 olduğu için seçilmedi.")
-    note("Hat B PC tok/s: ternary_c_speed.csv'de hat B .bin'i için ölçüm yok; QA_v8k_L24_t2.bin (aynı v8k L24 şekli) "
-         "şekil eşleşmesiyle yazıldı.")
+    note("Hat B kart satırı: bpb kartta ya da C motorunda ölçülmedi (HF fp32 gömme değeri satır 17'de). Eski 100M QB "
+         "modeli QB_v8k_L24_t2.bin olarak dışa aktarılıp kartta koşturuldu (esp_run_models.csv).")
 
     # PTQ (ptq_bits.csv, hat B, ctx1024 stride512 -- ptq_bits.py docstring'i): distillation ile QAT arasına
     if ptq_bits is not None and (ptq_bits.line == "B").any():
@@ -540,8 +636,7 @@ def build_B():
             r = mkB(f"4b PTQ {cfg}", g0.src, vocab, layers, f"PTQ {g0.weight} ({g0.granularity}), akt={g0.act}, emb={g0.embed}, ölçüm fp32")
             r.put("bpb_ctx1024", float(g0.bpb), f"ptq_bits.csv:{name}/{cfg} (ctx1024/stride512 varsayımı, CSV'de ctx sütunu yok)")
             ptq_size(cfg, vocab, layers, r)
-            if cfg == "t_row_a8":
-                pc_speed(vocab, layers, r, exact_bin="QA_v8k_L24_t2.bin" if (vocab, layers) == (8192, 24) else None)
+            r.put("PC_tok_s", MISSING)   # bu PTQ yapılandırmalarının .bin'i yok
             extra.append(r)
         i = next(k for k, x in enumerate(rows) if x["aşama"].startswith("5 "))
         rows[i:i] = extra
@@ -551,6 +646,7 @@ def build_B():
                 note(f"Hat B PTQ grubunun fp32 tabanı ({name}, ptq_bits.csv config=fp): bpb={float(fp.bpb):.4f} "
                      f"(PTQ satırlarıyla aynı protokol/dtype; distillation satırı ctx2048/ayrı koşu olabilir).")
         note("Hat B PTQ satırları ptq_bits.csv'den; CSV'de ctx/stride sütunu yok, ptq_bits.py docstring'ine göre ctx1024/stride512 kabul edildi (ana sütun).")
+    kart_fill(rows)
     for r in rows:
         r.finish()
     cols = B_COLS + (["kaynak_ek"] if any("kaynak_ek" in r for r in rows) else [])
@@ -579,6 +675,10 @@ def build_B_sub():
                 if x is not None:
                     r.put("qat1B_bpb_ctx1024", float(x.bpb), f"lineB_bpb_ctx1024.csv:{x.tag}")
             r.setdefault("qat1B_bpb_ctx1024", MISSING)
+            x = last(BPB2048, tag="QB_v8k_L24_1B_ramp_ctx2048", ctx=2048, stride=1024) if (vsz, L) == (8192, 24) else None
+            if x is not None:
+                r.put("qat1B_bpb_ctx2048", float(x.bpb), f"{x._file}:{x.tag}")
+            r.setdefault("qat1B_bpb_ctx2048", MISSING)
             for col, key in [("distill_bpb_ctx2048", f"distill/b_{vk}_l{L}"), ("qat_bpb_ctx2048", f"qat/qb_{vk}_l{L}")]:
                 x = last(BPB2048, key=key, ctx=2048, stride=1024)
                 if x is None:
@@ -586,11 +686,11 @@ def build_B_sub():
                 else:
                     r.put(col, float(x.bpb), f"{x._file}:{x.tag}")
             t2_size(vsz, L, r)
-            pc_speed(vsz, L, r)
+            pc_speed(vsz, L, r, exact_bin=f"QA_{vk}_L{L}_t2.bin", col="PC_tok_s_hatA_ref")
             r.finish()
             rows.append(r)
     cols = ["vocab", "katman", "parametre", "distill_bpb_ctx1024", "qat_bpb_ctx1024", "qat1B_bpb_ctx1024",
-            "distill_bpb_ctx2048", "qat_bpb_ctx2048", "boyut_MiB", "PC_tok_s", "kaynak"]
+            "distill_bpb_ctx2048", "qat_bpb_ctx2048", "qat1B_bpb_ctx2048", "boyut_MiB", "PC_tok_s_hatA_ref", "kaynak"]
     return pd.DataFrame([{c: r.get(c, MISSING) for c in cols} for r in rows])
 
 
@@ -654,8 +754,8 @@ def main():
     md += [t, "", "Kaynaklar:", "", fo, ""]
     md += ["### Hat B adayları: vocab × katman (hız–kalite eğrisi)", "",
            "bpb ctx1024 = ana protokol; ctx2048 ayrı protokol. `qat_*` = eski 100M token QAT (qat_queue.csv tokens_seen=100007936); `qat1B` = yeni 1B QAT (yalnız 8k × 24). "
-           "Boyut = ternary_size.csv v3 .bin; PC tok/s = ternary_c_speed.csv (runt, 1 thread, RUNT_MATMUL=1) şekil eşleşmesiyle: "
-           f"yalnız ölçülmüş şekiller dolu, diğerleri `{MISSING}`.", ""]
+           "Boyut = ternary_size.csv v3 .bin; PC_tok_s_hatA_ref = aynı şekilli Hat A .bin'inin (QA_<vocab>_L<katman>_t2.bin) PC hızı, ternary_c_speed.csv (runt, 1 thread): 8k×24 dışındaki Hat B adaylarının .bin'i yok; tutarlılık için tüm satırlarda Hat A şekil referansı verildi (8k×24 QB .bin'lerinin kendi hızları Hat B ana tablosunda). Ölçülen modelin hızı değildir; "
+           f"referans .bin'i olmayan şekil `{MISSING}`.", ""]
     t, fo = md_table(S)
     md += [t, "", "Kaynaklar:", "", fo, ""]
     if e2e is not None:

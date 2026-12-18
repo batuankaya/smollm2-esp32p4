@@ -1,0 +1,5 @@
+timestamp,tag,model_bin,model_sha256,grammar_bin,mode,test,n,json_valid,schema_valid,exact_match,intent_acc,slot_f1,slot_p,slot_r,max_new_tokens,card_seq_cap,n_over_card,seconds
+2026-12-18T00:53:25,QA4_v8k_L24_e16_t2,checkpoints/export/QA4_v8k_L24_e16_t2.bin,f18e5097b9ccd7c957bae8351a697633a99a4e59512517cbeee0f89e2682b880,,plain,test_draft,206,1.0000,0.9951,0.9515,0.9951,0.9694,0.9628,0.9760,64,128,0,122.6000
+2026-12-18T00:53:25,QA4_v8k_L24_e16_t2,checkpoints/export/QA4_v8k_L24_e16_t2.bin,f18e5097b9ccd7c957bae8351a697633a99a4e59512517cbeee0f89e2682b880,grammar_v2.bin,grammar,test_draft,206,1.0000,1.0000,0.9563,0.9951,0.9710,0.9661,0.9760,64,128,0,125.8000
+2026-12-18T00:53:25,QA4_v8k_L24_e16_t2,checkpoints/export/QA4_v8k_L24_e16_t2.bin,f18e5097b9ccd7c957bae8351a697633a99a4e59512517cbeee0f89e2682b880,,plain,test_v3,223,1.0000,0.9910,0.8520,0.9641,0.9073,0.8986,0.9162,64,128,0,151.6000
+2026-12-18T00:53:25,QA4_v8k_L24_e16_t2,checkpoints/export/QA4_v8k_L24_e16_t2.bin,f18e5097b9ccd7c957bae8351a697633a99a4e59512517cbeee0f89e2682b880,grammar_v2.bin,grammar,test_v3,223,1.0000,1.0000,0.8520,0.9641,0.9098,0.9036,0.9162,64,128,0,151.5000

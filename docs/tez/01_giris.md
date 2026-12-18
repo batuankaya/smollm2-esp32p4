@@ -29,9 +29,9 @@ Tezin başlıca katkıları şunlardır:
 
 1. **Uçtan uca sıkıştırma hattı:** SFT, BPE birleştirme ağacını koruyan sözlük küçültme, Block Influence ile katman budama, küçültülmüş sözlüğe göre yeniden normalize edilen bilgi damıtma ve ternary QAT adımları tek bir hatta birleştirilmiştir. Model 256.634 MiB'tan 25.364 MiB'a indirilmiştir.
 2. **PTQ ile QAT'ın aynı model üzerinde karşılaştırılması:** int8, int4 ve ternary eğitimsiz kuantizasyon aynı checkpoint üzerinde ölçülmüştür. Ternary PTQ'nun her iki hatta tamamen çöktüğü, QAT'ın ise kaliteyi büyük ölçüde geri kazandırdığı gösterilmiştir.
-3. **ESP32-P4 çıkarım motoru:** llama2.c tabanlı bir C motoru yazılmıştır. Motorda LUT4, TMAC ve PIE SIMD olmak üzere üç eşdeğer ternary çekirdek, iki çekirdekli paralel çalışma ve sabit önek KV önbelleği bulunur. Hız 1.561 tok/s'den 2.885 tok/s'ye çıkarılmıştır.
+3. **ESP32-P4 çıkarım motoru:** llama2.c tabanlı bir C motoru yazılmıştır. Motorda LUT4, TMAC ve PIE SIMD olmak üzere üç eşdeğer ternary çekirdek, iki çekirdekli paralel çalışma ve sabit önek KV önbelleği bulunur. Hız 1.561 tok/s'den gramerli kipte 2.878 tok/s'ye çıkarılmıştır (adımlar arasında model de değişmiştir, Bölüm 5.8).
 4. **Kart ile PC'nin token düzeyinde birebir eşleşmesi:** Platformlar arası `libm` farkları deterministik bir matematik başlığıyla giderilmiş ve kart çıktısı PC referansıyla birebir eşlenmiştir.
-5. **Şema garantili çıktı:** Şemadan otomatik üretilen bayt düzeyinde bir DFA ile kısıtlı çözümleme yapılarak tüm kümelerde şemaya uygunluk 1.0000 olmuştur.
+5. **Şemaya uygun çıktı:** Şemadan otomatik üretilen bayt düzeyinde bir DFA ile kısıtlı çözümleme yapılmış, final modelde değerlendirilen kümelerin tamamında şemaya uygunluk 1.0000 ölçülmüştür.
 6. **Uçtan uca demo ve gecikme ölçümü:** Model Wi-Fi ve HTTP üzerinden 3B akıllı ev arayüzüne bağlanmış, gecikme tek saat yaklaşımıyla bileşenlerine ayrılarak ölçülmüştür.
 
 ## 1.4 Tezin Düzeni

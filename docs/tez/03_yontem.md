@@ -39,9 +39,9 @@ v4 sürümünün üretilme nedeni şudur: v2 verisiyle eğitilen modeller, eğit
 
 - **test_draft (n = 206):** Geliştirme sırasında hızlı kontrol için kullanılan küme.
 - **dev_v3 (n = 200):** v4 hattında SFT, damıtma ve QAT aşamalarında erken durdurma ve en iyi checkpoint seçimi için kullanılan geliştirme kümesi.
-- **test_v3 (n = 223):** Eğitimde, sözlük seçiminde ve budama kalibrasyonunda kullanılmayan kalıcı held-out küme. Model ve hiperparametre seçimi dev_v3 ile yapılmıştır. test_v3 yalnızca raporlama için kullanılmıştır.
+- **test_v3 (n = 223):** Eğitimde, sözlük seçiminde ve budama kalibrasyonunda kullanılmayan kalıcı held-out küme. Kontrol noktası seçimi dev_v3 ile yapılmıştır (`hparams_final.csv`, satır 2; `lineA_v4_qat_queue_v4.csv`, satır 7). Ancak test_v3 yöntem geliştirme sırasında görülmüştür: v2 modelinin test_v3 hata analizi v4 veri tasarımına geri bildirim vermiştir (Bölüm 5.4).
 
-Ara adayların test_v3 sonuçları da tablolarda görünmektedir. Bu nedenle final modelin seçimi ve 16 epoch'luk uzatma kararı bu sonuçlar görüldükten sonra verilmiş olabilir. Bu durum Bölüm 7.2'de sınırlılık olarak ele alınmıştır.
+Bu nedenle test_v3 bu tezde "yöntem geliştirmede görülmüş bir değerlendirme kümesi" olarak ele alınmalıdır; bağımsız genelleme iddiası için yeni ve dondurulmuş bir test kümesi gerekir. Ara adayların test_v3 sonuçları da tablolarda görünmektedir; uzatma kararının bu sonuçlara bakılarak verilip verilmediği kayıtlardan doğrulanamamıştır (Bölüm 7.2).
 
 Sızıntı denetiminde test_v3 ile v2 eğitim/doğrulama kümeleri ve test_draft arasında tam eşleşme sayısı 0 bulunmuştur. 5-gram ve token benzerliği 0.8'i aşan çift de bulunmamıştır. Final modelin eğitildiği v4 verisi oluşturulurken 629 referans metne karşı sızıntı filtresi uygulanmıştır. Bu filtreyle yeni üretimden 28 tam ve 9 yakın eşleşme, v2 eğitim verisinden de 6 yakın eşleşme çıkarılmıştır.
 
@@ -77,9 +77,9 @@ Katman sayısı 30'dan 24'e (k = 6), 20'ye (k = 10) veya 15'e (k = 15) indirilmi
 BI_i = 1 − E_token[ cos(h_in,i , h_out,i) ]        (3.1)
 ```
 
-Bir bloğun giriş ve çıkış gizli durumları arasındaki kosinüs benzerliği 1'e yakınsa (BI küçükse), blok temsili neredeyse değiştirmiyor demektir. Böyle bir bloğu budamanın maliyeti düşüktür. Kalibrasyon Hat A'da sohbet şablonlu komut eğitim verisinin 13116 tokenı, Hat B'de WikiText-2 eğitim kesitinin 32768 tokenı üzerinde yapılmıştır.
+Bir bloğun giriş ve çıkış gizli durumları arasındaki kosinüs benzerliği 1'e yakınsa (BI küçükse), blok temsili neredeyse değiştirmiyor demektir. Böyle bir bloğu budamanın maliyeti düşüktür. Kalibrasyon Hat A'da sohbet şablonlu komut eğitim verisinin 13170 tokenı (v2 zincirindeki 8k sözlüklü model, `checkpoints/pruned/v8192_smol135v2_L24/prune_meta.json`), Hat B'de WikiText-2 eğitim kesitinin 32768 tokenı üzerinde yapılmıştır.
 
-En düşük BI değerleri orta katmanlarda çıkmıştır. k = 6 budamada Hat A'da 5, 12, 13, 14, 15 ve 17. katmanlar, Hat B'de 12–17. katmanlar seçilmiştir. Karşılaştırma için son katmanları silme stratejisi de denenmiştir.
+En düşük BI değerleri orta katmanlarda çıkmıştır. k = 6 budamada Hat A'nın v2 8k modelinde 12–17. katmanlar (`bi_scores.csv`, satır 92–121), Hat B'de 12–17. katmanlar seçilmiştir. 49k sözlüklü ilk denemede (`bi_scores.csv`, satır 2–31; 13116 token) ise 5, 12, 13, 14, 15 ve 17. katmanlar çıkmıştı. Final v4 zincirinin budama kaydı sonuç dosyalarında bulunmadığından v4'te silinen katmanlar doğrulanamamıştır. Karşılaştırma için son katmanları silme stratejisi de denenmiştir.
 
 ## 3.6 Sözlüğe Uyumlu Bilgi Damıtma
 
@@ -110,11 +110,11 @@ W_q,i  = T_i · w_s[i]        (3.3)
 - **Token başı int8 aktivasyon kuantizasyonu:** Her doğrusal katman girdisi için
 
 ```denklem
-x_s = max_j |x_j| / 127
+x_s = max( max_j |x_j| / 127 , 10⁻⁵ )
 X_q = clamp( round(x / x_s), −128, 127 )        (3.4)
 ```
 
-  Bu sayede çıkarımda iç döngü tamamen tamsayı toplama ve çıkarmaya dönüşür.
+  Bu sayede çıkarımda ağırlık çarpımları ortadan kalkar: iç döngü LUT4 ve TMAC'ta tamsayı toplama/çıkarmaya, PIE'da int8 çarp-topla işlemlerine dönüşür.
 
 - **STE ve gölge ağırlıklar:** Optimizer güncellemeleri FP32 gölge ağırlıklarda birikir. İleri geçişte `W_q.detach() + (W − W.detach())` ifadesi kullanılır. Bu ifadenin değeri W_q'ya eşittir, ancak gradyanı doğrudan W'ye akar.
 - **Kademeli QAT:** İleri geçiş, W + λ(W_q − W) biçiminde adım adım sertleştirilebilir (`--qat_ramp_steps`). Hat A'da doğrudan sert geçiş (0 adım) kullanılmıştır. Hat B'de ilk QAT kuyruğu her mimari için yaklaşık 100M token ile eğitilmiştir. Buna ek olarak 8k × 24 mimarisinde 1B tokenlık, 2000 adım kademeli bir koşu (`QB_v8k_L24_1B_ramp`) yapılmıştır.
@@ -131,12 +131,12 @@ Eğitilen HuggingFace checkpoint'leri, C ve ESP32-P4 motorunun okuyabileceği ik
 
 ## 3.9 C Çıkarım Motoru ve ESP32-P4 Çekirdekleri
 
-llama2.c tabanlı motorun iki kopyası vardır: PC referansı (`export/c_ref/runt.c`) ve ESP32-P4 donanım yazılımı (`firmware/llm_p4/main/llm.c`). İki kopya aynı matematiği ve aynı işlem sırasını kullanır.
+llama2.c tabanlı motorun iki kopyası vardır: PC referansı (`export/c_ref/runt.c`) ve ESP32-P4 donanım yazılımı (`firmware/llm_p4/main/llm.c`). İki kopya aynı matematiği kullanır ve token düzeyinde aynı çıktıyı verir (Bölüm 5.7).
 
-**Üç eşdeğer ternary çekirdek.** Üç çekirdek de tamsayı birikimini bit düzeyinde aynı sırayla yaptığı için aynı sonucu verir:
+**Üç eşdeğer ternary çekirdek.** Çekirdeklerin toplama sırası farklıdır (TMAC dört ayrı birikimci, PIE SIMD çarp-topla kullanır). Ancak birikim tamsayıdır ve taşma oluşmadığı sürece toplama sırası sonucu değiştirmez; bu yüzden üçü de aynı sonucu verir:
 
 1. **LUT4:** Paketlenmiş bayttan 4 trit açıp 4 çarp-topla işlemi yapan skaler referans çekirdek.
-2. **TMAC:** 4 tritlik paketleri, aktivasyon dörtlülerinin önceden hesaplanmış toplamlarına eşleyen tablo tabanlı çekirdek. Tablo 196608 bayt yer kaplar.
+2. **TMAC:** 4 tritlik paketleri, aktivasyon dörtlülerinin önceden hesaplanmış toplamlarına eşleyen tablo tabanlı çekirdek. Tablo 196608 bayt yer kaplar ve kart açılış logunda "TMAC tablosu dahili RAM'de" olarak bildirilir (`serial_20261203_165346.log`, satır 87).
 3. **PIE (SIMD):** ESP32-P4'ün 128 bitlik vektör eklentisini (`esp.vld.128.ip`, `esp.vmulas.s8.xacc`) kullanan hızlandırılmış çekirdek. Açılışta kendini sınar, sınav başarısız olursa otomatik olarak LUT4'e döner.
 
 **İki çekirdekli paralel çalışma.** Ternary matris–vektör çarpımları, sınıflandırıcı ve dikkat satırları, CPU0 ile CPU1'de sürekli çalışan bir işçi görevi arasında satır bazında bölünür. Her satırın sonucu tek bir çekirdekte hesaplandığı için çıktı, tek çekirdekli çalışmayla bit düzeyinde aynıdır.
@@ -151,7 +151,7 @@ ESP-IDF'te `esp_partition_mmap` ile eşlenebilen adres penceresi 16 MiB ile sın
 
 ESP32-P4'teki her değişiklikten sonra kartın, aynı istem ve greedy çözümleme altında PC referans motoruyla (`runt.exe`) birebir aynı token dizisini ürettiği sınanmıştır.
 
-İlk denemede Hat B'nin serbest metin testlerinde kart ile PC yalnızca 6/12 istemde eşleşmiştir. Kök neden, ESP-IDF'in `newlib` ve PC'nin `mingw/msvcrt` `libm` kütüphanelerindeki `expf`, `sinf`, `cosf` ve `powf` fonksiyonlarının son bitte (ULP) farklı sonuç vermesidir. Gramer maskesi olmayan serbest metinde en olası iki tokenın olasılıkları çok yakın olabilir. Bu durumda 1 ULP'lik fark argmax seçimini değiştirir ve sonraki tüm tokenlar farklılaşır.
+İlk denemede Hat B'nin serbest metin testlerinde kart ile PC yalnızca 6/12 istemde eşleşmiştir. Olası neden, ESP-IDF'in `newlib` ve PC'nin `mingw/msvcrt` `libm` kütüphanelerindeki `expf`, `sinf`, `cosf` ve `powf` fonksiyonlarının son bitte (ULP) farklı sonuç verebilmesidir. Ayrışma anındaki logit izleri kaydedilmediği için bu mekanizma doğrudan gösterilmemiştir; kesin olan, deterministik matematiğe geçildikten sonra eşleşmenin sağlanmasıdır. Gramer maskesi olmayan serbest metinde en olası iki tokenın olasılıkları çok yakın olabilir. Bu durumda 1 ULP'lik fark argmax seçimini değiştirir ve sonraki tüm tokenlar farklılaşır.
 
 Sorun, `firmware/llm_p4/main/llm_math.h` dosyasıyla çözülmüştür. Bu dosyada yalnızca temel IEEE kayan nokta işlemlerini ve bit kopyalamayı kullanan deterministik `llm_expf`, `llm_sinf`, `llm_cosf` ve `llm_inv_pow` fonksiyonları yazılmıştır (commit `b985e8e`). FMA birleştirme `-ffp-contract=off` ile kapatılmıştır. Hem `llm.c` hem `runt.c` bu ortak uygulamaya geçirilmiştir.
 

@@ -32,7 +32,7 @@ Küçük dil modellerinde gömme ve çıkış matrisleri toplam parametrenin bü
 
 ## 2.7 Kısıtlı Çözümleme
 
-Kısıtlı çözümleme (constrained decoding), her üretim adımında biçimsel bir gramere veya sonlu durum makinesine göre geçersiz tokenların logit'lerini −∞ yapar. Böylece çıktının sözdizimi ve şemaya uygunluğu garanti edilir. Outlines [12], sözlük indeksleme ile düşük ek yükte sonlu otomat yönlendirmesi sunar. GCD [13], ince ayar gerektirmeden girdiye bağımlı gramerlerle yapılandırılmış çıktı üretir. `llama.cpp` ise yerel C/C++ çıkarımında GBNF gramerleriyle örneklemeyi kısıtlar [14]. Bu tezde aynı fikir, şemadan otomatik üretilen bayt düzeyinde bir DFA ile mikrodenetleyiciye taşınmıştır.
+Kısıtlı çözümleme (constrained decoding), her üretim adımında biçimsel bir gramere veya sonlu durum makinesine göre geçersiz tokenların logit'lerini −∞ yapar. Böylece üretilen her önek gramere uygun kalır. Çıktının tamamlanmış ve şemaya uygun olması ise üretimin uzunluk sınırına ulaşmadan bitmesine bağlıdır. Outlines [12], sözlük indeksleme ile düşük ek yükte sonlu otomat yönlendirmesi sunar. GCD [13], ince ayar gerektirmeden girdiye bağımlı gramerlerle yapılandırılmış çıktı üretir. `llama.cpp` ise yerel C/C++ çıkarımında GBNF gramerleriyle örneklemeyi kısıtlar [14]. Bu tezde aynı fikir, şemadan otomatik üretilen bayt düzeyinde bir DFA ile mikrodenetleyiciye taşınmıştır.
 
 ## 2.8 Dil Modelleme Değerlendirmesi: WikiText ve Bits-per-Byte
 
